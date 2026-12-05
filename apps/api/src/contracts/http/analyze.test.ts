@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+
+import { TO_BE_CONFIRMED } from './common.js';
+import { projectBriefSchema } from './brief.js';
+import {
+  analyzeRequestSchema,
+  analyzeResponseSchema,
+  MAX_REQUEST_LENGTH,
+} from './analyze.js';
+
+const confirmedField = (value: string) => ({
+  status: 'confirmed' as const,
+  value,
+});
+
+const unresolvedField = (status: 'unclear' | 'missing') => ({
+  status,
+  value: TO_BE_CONFIRMED,
+});
+
+const validAnalyzeResponse = {
+  brief: {
+    projectName: confirmedField('Appointment Portal'),
+    summary: confirmedField('A portal for booking appointments.'),
+    objectives: confirmedField('Reduce manual scheduling.'),
+    targetAudience: confirmedField('Existing customers.'),
+    scope: confirmedField('Web application.'),
+    constraints: unresolvedField('missing'),
+    timeline: unresolvedField('unclear'),
+    budget: unresolvedField('missing'),
+    successCriteria: confirmedField('Fewer scheduling calls.'),
+  },
+  requirements: [
+    {
+      id: 'requirement-1',
+      category: 'functionality',
+      label: 'Online booking',
+      status: 'confirmed',
+      value: 'Customers can book appointments online.',
+      evidence: [
+        {
+          source: 'original_request',
+          excerpt: 'Customers need to book appointments online.',
+          startIndex: 0,
+          endIndex: 43,
+        },
+      ],
+    },
+    {
+      id: 'requirement-2',
+      category: 'budget',
+      label: 'Project budget',
+      status: 'missing',
+      value: TO_BE_CONFIRMED,
+    },
+  ],
+  deliverables: [
+    {
+      id: 'deliverable-1',
+      name: 'Booking interface',
+      description: 'Customer-facing appointment booking interface.',
+      requirementIds: ['requirement-1'],
+    },
+  ],
+  clarificationQuestions: [
+    {
+      id: 'question-1',
+      question: 'What budget has been allocated to the project?',
+      priority: 'high',
+      requirementIds: ['requirement-2'],
+    },
+  ],
+};
+
+describe('analyzeRequestSchema', () => {
+  it('accepts a valid request without altering the original input', () => {
+    const request = '  Build an appointment booking portal.  ';
+
+    expect(analyzeRequestSchema.parse({ request }).request).toBe(request);
+  });
+
+  it.each(['', '   ', '\n\t'])('rejects an empty request', (request) => {
+    expect(analyzeRequestSchema.safeParse({ request }).success).toBe(false);
+  });
+
+  it('rejects requests longer than 8,000 characters', () => {
+    const request = 'a'.repeat(MAX_REQUEST_LENGTH + 1);
+
+    expect(analyzeRequestSchema.safeParse({ request }).success).toBe(false);
+  });
+});
+
+describe('analyzeResponseSchema', () => {
+  it('accepts a valid structured response', () => {
+    expect(analyzeResponseSchema.safeParse(validAnalyzeResponse).success).toBe(
+      true,
+    );
+  });
+
+  it('requires unresolved brief fields to remain To be confirmed', () => {
+    const result = projectBriefSchema.safeParse({
+      ...validAnalyzeResponse.brief,
+      timeline: {
+        status: 'unclear',
+        value: 'Approximately six weeks',
+      },
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('requires deliverables to reference existing requirement IDs', () => {
+    const result = analyzeResponseSchema.safeParse({
+      ...validAnalyzeResponse,
+      deliverables: [
+        {
+          ...validAnalyzeResponse.deliverables[0],
+          requirementIds: ['unknown-requirement'],
+        },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('requires questions to reference unresolved requirement IDs', () => {
+    const result = analyzeResponseSchema.safeParse({
+      ...validAnalyzeResponse,
+      clarificationQuestions: [
+        {
+          ...validAnalyzeResponse.clarificationQuestions[0],
+          requirementIds: ['requirement-1'],
+        },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+});

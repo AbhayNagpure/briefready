@@ -27,6 +27,7 @@ The web app runs at `http://localhost:5173` and the API at `http://localhost:300
 ## Quality checks
 
 ```bash
+npm test
 npm run build
 npm run lint
 npm run format:check

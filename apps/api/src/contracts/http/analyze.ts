@@ -1,0 +1,88 @@
+import { z } from 'zod';
+
+import {
+  clarificationQuestionSchema,
+  deliverableSchema,
+  projectBriefSchema,
+} from './brief.js';
+import { requirementSchema } from './requirements.js';
+
+export const MAX_REQUEST_LENGTH = 8_000;
+
+export const analyzeRequestSchema = z
+  .object({
+    request: z
+      .string()
+      .max(MAX_REQUEST_LENGTH)
+      .refine((request) => request.trim().length > 0, {
+        message: 'Request must contain at least one non-whitespace character',
+      }),
+  })
+  .strict();
+
+export const analyzeResponseSchema = z
+  .object({
+    brief: projectBriefSchema,
+    requirements: z.array(requirementSchema),
+    deliverables: z.array(deliverableSchema),
+    clarificationQuestions: z.array(clarificationQuestionSchema),
+  })
+  .strict()
+  .superRefine((response, context) => {
+    const requirementIds = new Set<string>();
+    const unresolvedRequirementIds = new Set<string>();
+
+    response.requirements.forEach((requirement, index) => {
+      if (requirementIds.has(requirement.id)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Requirement IDs must be unique',
+          path: ['requirements', index, 'id'],
+        });
+      }
+
+      requirementIds.add(requirement.id);
+
+      if (requirement.status !== 'confirmed') {
+        unresolvedRequirementIds.add(requirement.id);
+      }
+    });
+
+    response.deliverables.forEach((deliverable, deliverableIndex) => {
+      deliverable.requirementIds.forEach((requirementId, requirementIndex) => {
+        if (!requirementIds.has(requirementId)) {
+          context.addIssue({
+            code: 'custom',
+            message: 'Deliverables must reference an existing requirement',
+            path: [
+              'deliverables',
+              deliverableIndex,
+              'requirementIds',
+              requirementIndex,
+            ],
+          });
+        }
+      });
+    });
+
+    response.clarificationQuestions.forEach((question, questionIndex) => {
+      question.requirementIds.forEach((requirementId, requirementIndex) => {
+        if (!unresolvedRequirementIds.has(requirementId)) {
+          context.addIssue({
+            code: 'custom',
+            message:
+              'Clarification questions must reference an unresolved requirement',
+            path: [
+              'clarificationQuestions',
+              questionIndex,
+              'requirementIds',
+              requirementIndex,
+            ],
+          });
+        }
+      });
+    });
+  });
+
+export type AnalyzeRequest = z.infer<typeof analyzeRequestSchema>;
+export type AnalyzeResponse = z.infer<typeof analyzeResponseSchema>;
