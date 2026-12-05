@@ -9,19 +9,22 @@ import { requirementSchema } from './requirements.js';
 
 export const MAX_REQUEST_LENGTH = 8_000;
 
+const clientRequestSchema = z
+  .string()
+  .max(MAX_REQUEST_LENGTH)
+  .refine((request) => request.trim().length > 0, {
+    message: 'Request must contain at least one non-whitespace character',
+  });
+
 export const analyzeRequestSchema = z
   .object({
-    request: z
-      .string()
-      .max(MAX_REQUEST_LENGTH)
-      .refine((request) => request.trim().length > 0, {
-        message: 'Request must contain at least one non-whitespace character',
-      }),
+    request: clientRequestSchema,
   })
   .strict();
 
 export const analyzeResponseSchema = z
   .object({
+    originalRequest: clientRequestSchema,
     brief: projectBriefSchema,
     requirements: z.array(requirementSchema),
     deliverables: z.array(deliverableSchema),

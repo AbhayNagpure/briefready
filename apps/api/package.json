@@ -8,6 +8,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "smoke:groq": "tsx src/integrations/groq.smoke.ts",
+    "smoke:extract": "tsx src/modules/briefs/requirement-extraction.smoke.ts",
+    "smoke:analyze": "tsx src/modules/briefs/analysis.smoke.ts",
     "start": "node --enable-source-maps dist/server.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

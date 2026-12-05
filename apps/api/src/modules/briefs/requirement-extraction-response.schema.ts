@@ -29,6 +29,8 @@ const rawRequirementShape = {
   ),
 };
 
+export const rawRequirementKindSchema = z.enum(['requirement', 'exclusion']);
+
 const confirmedStatusSchema = z.enum([requirementStatusSchema.enum.confirmed]);
 const unclearStatusSchema = z.enum([requirementStatusSchema.enum.unclear]);
 const missingStatusSchema = z.enum([requirementStatusSchema.enum.missing]);
@@ -36,6 +38,7 @@ const missingStatusSchema = z.enum([requirementStatusSchema.enum.missing]);
 const rawConfirmedRequirementSchema = z
   .object({
     ...rawRequirementShape,
+    kind: rawRequirementKindSchema,
     status: confirmedStatusSchema,
     sourceQuotations: z.array(sourceQuotationSchema).min(1),
     suggestedClarificationQuestion: z.null(),
@@ -45,6 +48,7 @@ const rawConfirmedRequirementSchema = z
 const rawUnclearRequirementSchema = z
   .object({
     ...rawRequirementShape,
+    kind: rawRequirementKindSchema,
     status: unclearStatusSchema,
     sourceQuotations: z.array(sourceQuotationSchema).min(1),
     suggestedClarificationQuestion: suggestedClarificationQuestionSchema,
@@ -54,6 +58,7 @@ const rawUnclearRequirementSchema = z
 const rawMissingRequirementSchema = z
   .object({
     ...rawRequirementShape,
+    kind: z.literal(rawRequirementKindSchema.enum.requirement),
     status: missingStatusSchema,
     sourceQuotations: z.array(sourceQuotationSchema).length(0),
     suggestedClarificationQuestion: suggestedClarificationQuestionSchema,
@@ -72,8 +77,30 @@ export const rawRequirementExtractionResponseSchema = z
   })
   .strict();
 
+// Groq cannot compile the runtime union because both category and status are
+// enum-valued discriminator candidates. This provider shape keeps every field
+// strict while the runtime schema above enforces the status-dependent rules.
+const providerRawExtractedRequirementSchema = z
+  .object({
+    ...rawRequirementShape,
+    kind: rawRequirementKindSchema,
+    status: requirementStatusSchema,
+    sourceQuotations: z.array(sourceQuotationSchema),
+    suggestedClarificationQuestion: z.union([
+      suggestedClarificationQuestionSchema,
+      z.null(),
+    ]),
+  })
+  .strict();
+
+const providerRequirementExtractionResponseSchema = z
+  .object({
+    requirements: z.array(providerRawExtractedRequirementSchema).min(1),
+  })
+  .strict();
+
 const generatedJsonSchema = z.toJSONSchema(
-  rawRequirementExtractionResponseSchema,
+  providerRequirementExtractionResponseSchema,
   { target: 'draft-7' },
 );
 

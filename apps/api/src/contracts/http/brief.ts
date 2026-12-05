@@ -17,7 +17,12 @@ const confirmedBriefFieldSchema = z
 const unclearBriefFieldSchema = z
   .object({
     status: z.literal('unclear'),
-    value: z.literal(TO_BE_CONFIRMED),
+    value: nonWhitespaceStringSchema.refine(
+      (value) => value.includes(TO_BE_CONFIRMED),
+      {
+        message: `Unclear brief fields must identify pending information as "${TO_BE_CONFIRMED}"`,
+      },
+    ),
   })
   .strict();
 
@@ -41,6 +46,7 @@ export const projectBriefSchema = z
     objectives: briefFieldSchema,
     targetAudience: briefFieldSchema,
     scope: briefFieldSchema,
+    exclusions: briefFieldSchema,
     functionality: briefFieldSchema,
     design: briefFieldSchema,
     content: briefFieldSchema,

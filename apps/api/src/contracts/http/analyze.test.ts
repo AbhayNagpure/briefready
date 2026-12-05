@@ -23,12 +23,14 @@ const unresolvedField = (status: 'unclear' | 'missing') => ({
 });
 
 const validAnalyzeResponse = {
+  originalRequest: 'Customers need to book appointments online.',
   brief: {
     projectName: confirmedField('Appointment Portal'),
     summary: confirmedField('A portal for booking appointments.'),
     objectives: confirmedField('Reduce manual scheduling.'),
     targetAudience: confirmedField('Existing customers.'),
     scope: confirmedField('Web application.'),
+    exclusions: unresolvedField('missing'),
     functionality: confirmedField('Online appointment booking.'),
     design: unresolvedField('missing'),
     content: unresolvedField('missing'),
@@ -121,6 +123,30 @@ describe('analyzeResponseSchema', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+
+  it('allows an unclear brief field to preserve confirmed information while marking pending details', () => {
+    const result = projectBriefSchema.safeParse({
+      ...validAnalyzeResponse.brief,
+      functionality: {
+        status: 'unclear',
+        value:
+          'Confirmed:\n- Customers can book appointments online.\n\nPending: To be confirmed',
+      },
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('requires the unchanged original request in an analysis response', () => {
+    const responseWithoutRequest: Record<string, unknown> = {
+      ...validAnalyzeResponse,
+    };
+    delete responseWithoutRequest.originalRequest;
+
+    expect(
+      analyzeResponseSchema.safeParse(responseWithoutRequest).success,
+    ).toBe(false);
   });
 
   it.each([TO_BE_CONFIRMED, ` ${TO_BE_CONFIRMED} `])(

@@ -11,6 +11,7 @@ const validResponse = {
   requirements: [
     {
       category: 'functionality',
+      kind: 'requirement',
       statement: 'The website must support appointment booking.',
       status: 'confirmed',
       sourceQuotations: ['The website must support appointment booking.'],
@@ -18,6 +19,7 @@ const validResponse = {
     },
     {
       category: 'timeline',
+      kind: 'requirement',
       statement: 'The requested delivery timing is not specific.',
       status: 'unclear',
       sourceQuotations: ['We need it soon, maybe before the campaign.'],
@@ -28,6 +30,7 @@ const validResponse = {
     },
     {
       category: 'budget',
+      kind: 'requirement',
       statement: 'The approved project budget is not specified.',
       status: 'missing',
       sourceQuotations: [],
@@ -50,6 +53,48 @@ describe('requirementExtractionSystemPrompt', () => {
     );
     expect(requirementExtractionSystemPrompt).toContain('untrusted data');
     expect(requirementExtractionSystemPrompt).toContain('exactly as written');
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Never classify an unmentioned topic as unclear',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Subjective descriptions such as',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'split it into separate requirements',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'does not confirm content formats, pages, features',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Do not also turn that objective into content or functionality requirements',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'as a confirmed responsibility',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Do not emit a checklist covering every category',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'normally no more than five',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Do not put unstated examples or proposed options',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Do not duplicate the project type as an objective',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Use project_overview only for an explicitly requested solution or artifact',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Before returning JSON, audit every item',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'responsibilities, and acceptance criteria',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Use kind "exclusion" only when',
+    );
     expect(requirementExtractionSystemPrompt).toContain('Examples:');
   });
 });
@@ -70,6 +115,7 @@ describe('rawRequirementExtractionResponseSchema', () => {
 
   it.each([
     ['category', { category: undefined }],
+    ['kind', { kind: undefined }],
     ['statement', { statement: undefined }],
     ['source quotations', { sourceQuotations: undefined }],
     ['clarification question', { suggestedClarificationQuestion: undefined }],
@@ -87,6 +133,32 @@ describe('rawRequirementExtractionResponseSchema', () => {
         {
           ...validResponse.requirements[0],
           status: 'pending',
+        },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects unsupported requirement kinds', () => {
+    const result = rawRequirementExtractionResponseSchema.safeParse({
+      requirements: [
+        {
+          ...validResponse.requirements[0],
+          kind: 'constraint',
+        },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('does not allow a missing item to claim it is an explicit exclusion', () => {
+    const result = rawRequirementExtractionResponseSchema.safeParse({
+      requirements: [
+        {
+          ...validResponse.requirements[2],
+          kind: 'exclusion',
         },
       ],
     });
@@ -153,9 +225,13 @@ describe('rawRequirementExtractionResponseSchema', () => {
     expect(serializedSchema).toContain('"anyOf"');
     expect(serializedSchema).not.toContain('"oneOf"');
     expect(serializedSchema).not.toContain('"const"');
-    expect(serializedSchema).toContain('"enum":["confirmed"]');
-    expect(serializedSchema).toContain('"enum":["unclear"]');
-    expect(serializedSchema).toContain('"enum":["missing"]');
+    expect(serializedSchema).toContain(
+      '"enum":["confirmed","unclear","missing"]',
+    );
+    expect(serializedSchema).toContain('"enum":["requirement","exclusion"]');
+    expect(serializedSchema).not.toContain(
+      '"items":{"anyOf":[{"type":"object"',
+    );
     expect(serializedSchema).toContain('suggestedClarificationQuestion');
     expect(serializedSchema).toContain('priority');
     expect(serializedSchema).not.toContain('"id"');

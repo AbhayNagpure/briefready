@@ -1,6 +1,10 @@
 import express from 'express';
 
-import type { ApiErrorResponse } from './contracts/http/errors.js';
+import {
+  apiErrorHandler,
+  notFoundHandler,
+} from './middleware/api-error.middleware.js';
+import { analyzeBriefHandler } from './modules/briefs/briefs.controller.js';
 
 const app = express();
 
@@ -10,15 +14,10 @@ app.get('/api/health', (_request, response) => {
   response.status(200).json({ status: 'ok' });
 });
 
-app.use('/api', (_request, response) => {
-  const body = {
-    error: {
-      code: 'NOT_FOUND',
-      message: 'The requested API route was not found.',
-    },
-  } satisfies ApiErrorResponse;
+app.use(express.json({ limit: '40kb' }));
+app.post('/api/briefs/analyze', analyzeBriefHandler);
 
-  response.status(404).json(body);
-});
+app.use('/api', notFoundHandler);
+app.use(apiErrorHandler);
 
 export default app;
