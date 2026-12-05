@@ -9,6 +9,10 @@ BriefReady is an AI-powered client requirement clarification tool being built fo
 
 ## Setup
 
+Run the setup commands from the repository root. The `.env` file belongs at the
+repository root, next to `package.json`, rather than inside an application
+workspace.
+
 ```bash
 npm install
 cp .env.example .env

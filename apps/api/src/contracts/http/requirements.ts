@@ -16,6 +16,7 @@ export const requirementCategorySchema = z.enum([
   'content',
   'design',
   'technical',
+  'responsibilities',
   'timeline',
   'budget',
   'constraints',

@@ -29,6 +29,10 @@ const validAnalyzeResponse = {
     objectives: confirmedField('Reduce manual scheduling.'),
     targetAudience: confirmedField('Existing customers.'),
     scope: confirmedField('Web application.'),
+    functionality: confirmedField('Online appointment booking.'),
+    design: unresolvedField('missing'),
+    content: unresolvedField('missing'),
+    responsibilities: unresolvedField('missing'),
     constraints: unresolvedField('missing'),
     timeline: unresolvedField('unclear'),
     budget: unresolvedField('missing'),
@@ -185,13 +189,59 @@ describe('analyzeResponseSchema', () => {
     expect(result.success).toBe(false);
   });
 
-  it('requires deliverables to reference existing requirement IDs', () => {
+  it('requires deliverables to reference confirmed requirement IDs', () => {
     const result = analyzeResponseSchema.safeParse({
       ...validAnalyzeResponse,
       deliverables: [
         {
           ...validAnalyzeResponse.deliverables[0],
           requirementIds: ['unknown-requirement'],
+        },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects deliverables that reference unclear requirements', () => {
+    const result = analyzeResponseSchema.safeParse({
+      ...validAnalyzeResponse,
+      requirements: [
+        ...validAnalyzeResponse.requirements,
+        {
+          id: 'requirement-3',
+          category: 'design',
+          label: 'Visual direction',
+          status: 'unclear',
+          value: 'The interface should have a modern style.',
+          evidence: [
+            {
+              source: 'original_request',
+              excerpt: 'The interface should look modern.',
+              startIndex: 0,
+              endIndex: 33,
+            },
+          ],
+        },
+      ],
+      deliverables: [
+        {
+          ...validAnalyzeResponse.deliverables[0],
+          requirementIds: ['requirement-3'],
+        },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects deliverables that reference missing requirements', () => {
+    const result = analyzeResponseSchema.safeParse({
+      ...validAnalyzeResponse,
+      deliverables: [
+        {
+          ...validAnalyzeResponse.deliverables[0],
+          requirementIds: ['requirement-2'],
         },
       ],
     });

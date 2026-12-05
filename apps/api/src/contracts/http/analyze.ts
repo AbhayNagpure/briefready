@@ -30,6 +30,7 @@ export const analyzeResponseSchema = z
   .strict()
   .superRefine((response, context) => {
     const requirementIds = new Set<string>();
+    const confirmedRequirementIds = new Set<string>();
     const unresolvedRequirementIds = new Set<string>();
     const deliverableIds = new Set<string>();
     const clarificationQuestionIds = new Set<string>();
@@ -45,7 +46,9 @@ export const analyzeResponseSchema = z
 
       requirementIds.add(requirement.id);
 
-      if (requirement.status !== 'confirmed') {
+      if (requirement.status === 'confirmed') {
+        confirmedRequirementIds.add(requirement.id);
+      } else {
         unresolvedRequirementIds.add(requirement.id);
       }
     });
@@ -62,10 +65,10 @@ export const analyzeResponseSchema = z
       deliverableIds.add(deliverable.id);
 
       deliverable.requirementIds.forEach((requirementId, requirementIndex) => {
-        if (!requirementIds.has(requirementId)) {
+        if (!confirmedRequirementIds.has(requirementId)) {
           context.addIssue({
             code: 'custom',
-            message: 'Deliverables must reference an existing requirement',
+            message: 'Deliverables must reference a confirmed requirement',
             path: [
               'deliverables',
               deliverableIndex,

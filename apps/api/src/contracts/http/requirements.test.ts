@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { identifierSchema, TO_BE_CONFIRMED } from './common.js';
-import { requirementSchema } from './requirements.js';
+import {
+  requirementCategorySchema,
+  requirementSchema,
+} from './requirements.js';
 
 const originalRequestEvidence = {
   source: 'original_request',
@@ -17,6 +20,12 @@ const requirementBase = {
 } as const;
 
 describe('requirementSchema', () => {
+  it('supports responsibilities as a requirement category', () => {
+    expect(requirementCategorySchema.parse('responsibilities')).toBe(
+      'responsibilities',
+    );
+  });
+
   it('accepts confirmed, unclear, and missing requirements', () => {
     const requirements = [
       {
