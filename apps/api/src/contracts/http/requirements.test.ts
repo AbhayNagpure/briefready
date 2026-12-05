@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { identifierSchema, TO_BE_CONFIRMED } from './common.js';
 import { requirementSchema } from './requirements.js';
 
 const originalRequestEvidence = {
   source: 'original_request',
   excerpt: 'The site must support online bookings.',
   startIndex: 0,
-  endIndex: 39,
+  endIndex: 38,
 } as const;
 
 const requirementBase = {
@@ -75,6 +76,22 @@ describe('requirementSchema', () => {
     },
   );
 
+  it.each(['confirmed', 'unclear'] as const)(
+    'rejects the unresolved placeholder for %s requirements',
+    (status) => {
+      for (const value of [TO_BE_CONFIRMED, ` ${TO_BE_CONFIRMED} `]) {
+        const result = requirementSchema.safeParse({
+          ...requirementBase,
+          status,
+          value,
+          evidence: [originalRequestEvidence],
+        });
+
+        expect(result.success).toBe(false);
+      }
+    },
+  );
+
   it('rejects evidence on missing requirements', () => {
     const result = requirementSchema.safeParse({
       ...requirementBase,
@@ -85,4 +102,19 @@ describe('requirementSchema', () => {
 
     expect(result.success).toBe(false);
   });
+});
+
+describe('identifierSchema', () => {
+  it('preserves valid identifiers', () => {
+    const identifier = 'requirement-1';
+
+    expect(identifierSchema.parse(identifier)).toBe(identifier);
+  });
+
+  it.each([' requirement-1', 'requirement-1 ', '\trequirement-1\n'])(
+    'rejects surrounding whitespace in %j',
+    (identifier) => {
+      expect(identifierSchema.safeParse(identifier).success).toBe(false);
+    },
+  );
 });

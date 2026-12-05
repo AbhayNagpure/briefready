@@ -1,11 +1,11 @@
 # BriefReady
 
-BriefReady is an AI-powered client requirement clarification tool being built for CodeAstra India 2026. This repository currently contains the Phase 1 project foundation only.
+BriefReady is an AI-powered client requirement clarification tool being built for CodeAstra India 2026. The project is being developed incrementally and does not yet expose the analysis workflow.
 
 ## Prerequisites
 
-- Node.js 20.19 or newer
-- npm 11 or newer
+- Node.js 20 (20.19 or newer), 22 (22.13 or newer), or 24
+- npm 10 or 11
 
 ## Setup
 
@@ -23,6 +23,14 @@ npm run dev
 ```
 
 The web app runs at `http://localhost:5173` and the API at `http://localhost:3000`. Verify the API at `GET http://localhost:3000/api/health`.
+
+To optionally verify the Groq connection with synthetic input, configure `GROQ_API_KEY` and run:
+
+```bash
+npm run smoke:groq -w @briefready/api
+```
+
+The smoke test uses the configured model and consumes a small amount of API quota. It is not part of the automated test suite.
 
 ## Quality checks
 

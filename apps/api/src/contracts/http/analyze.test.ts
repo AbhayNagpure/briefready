@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { TO_BE_CONFIRMED } from './common.js';
-import { projectBriefSchema } from './brief.js';
+import {
+  clarificationQuestionSchema,
+  deliverableSchema,
+  projectBriefSchema,
+} from './brief.js';
 import {
   analyzeRequestSchema,
   analyzeResponseSchema,
@@ -88,6 +92,12 @@ describe('analyzeRequestSchema', () => {
 
     expect(analyzeRequestSchema.safeParse({ request }).success).toBe(false);
   });
+
+  it('accepts and preserves a request exactly 8,000 characters long', () => {
+    const request = 'a'.repeat(MAX_REQUEST_LENGTH);
+
+    expect(analyzeRequestSchema.parse({ request }).request).toBe(request);
+  });
 });
 
 describe('analyzeResponseSchema', () => {
@@ -104,6 +114,72 @@ describe('analyzeResponseSchema', () => {
         status: 'unclear',
         value: 'Approximately six weeks',
       },
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it.each([TO_BE_CONFIRMED, ` ${TO_BE_CONFIRMED} `])(
+    'rejects the unresolved placeholder for a confirmed brief field',
+    (value) => {
+      const result = projectBriefSchema.safeParse({
+        ...validAnalyzeResponse.brief,
+        timeline: confirmedField(value),
+      });
+
+      expect(result.success).toBe(false);
+    },
+  );
+
+  it('requires requirement IDs to be unique', () => {
+    const result = analyzeResponseSchema.safeParse({
+      ...validAnalyzeResponse,
+      requirements: [
+        ...validAnalyzeResponse.requirements,
+        { ...validAnalyzeResponse.requirements[0] },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('requires deliverable IDs to be unique', () => {
+    const result = analyzeResponseSchema.safeParse({
+      ...validAnalyzeResponse,
+      deliverables: [
+        ...validAnalyzeResponse.deliverables,
+        { ...validAnalyzeResponse.deliverables[0] },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('requires clarification question IDs to be unique', () => {
+    const result = analyzeResponseSchema.safeParse({
+      ...validAnalyzeResponse,
+      clarificationQuestions: [
+        ...validAnalyzeResponse.clarificationQuestions,
+        { ...validAnalyzeResponse.clarificationQuestions[0] },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects duplicate requirement links in a deliverable', () => {
+    const result = deliverableSchema.safeParse({
+      ...validAnalyzeResponse.deliverables[0],
+      requirementIds: ['requirement-1', 'requirement-1'],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects duplicate requirement links in a clarification question', () => {
+    const result = clarificationQuestionSchema.safeParse({
+      ...validAnalyzeResponse.clarificationQuestions[0],
+      requirementIds: ['requirement-2', 'requirement-2'],
     });
 
     expect(result.success).toBe(false);

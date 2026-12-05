@@ -31,6 +31,8 @@ export const analyzeResponseSchema = z
   .superRefine((response, context) => {
     const requirementIds = new Set<string>();
     const unresolvedRequirementIds = new Set<string>();
+    const deliverableIds = new Set<string>();
+    const clarificationQuestionIds = new Set<string>();
 
     response.requirements.forEach((requirement, index) => {
       if (requirementIds.has(requirement.id)) {
@@ -49,6 +51,16 @@ export const analyzeResponseSchema = z
     });
 
     response.deliverables.forEach((deliverable, deliverableIndex) => {
+      if (deliverableIds.has(deliverable.id)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Deliverable IDs must be unique',
+          path: ['deliverables', deliverableIndex, 'id'],
+        });
+      }
+
+      deliverableIds.add(deliverable.id);
+
       deliverable.requirementIds.forEach((requirementId, requirementIndex) => {
         if (!requirementIds.has(requirementId)) {
           context.addIssue({
@@ -66,6 +78,16 @@ export const analyzeResponseSchema = z
     });
 
     response.clarificationQuestions.forEach((question, questionIndex) => {
+      if (clarificationQuestionIds.has(question.id)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Clarification question IDs must be unique',
+          path: ['clarificationQuestions', questionIndex, 'id'],
+        });
+      }
+
+      clarificationQuestionIds.add(question.id);
+
       question.requirementIds.forEach((requirementId, requirementIndex) => {
         if (!unresolvedRequirementIds.has(requirementId)) {
           context.addIssue({

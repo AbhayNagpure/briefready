@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   identifierSchema,
+  nonPlaceholderStringSchema,
   nonWhitespaceStringSchema,
   TO_BE_CONFIRMED,
 } from './common.js';
@@ -9,10 +10,7 @@ import {
 const confirmedBriefFieldSchema = z
   .object({
     status: z.literal('confirmed'),
-    value: nonWhitespaceStringSchema.refine(
-      (value) => value !== TO_BE_CONFIRMED,
-      { message: 'Confirmed fields must contain a resolved value' },
-    ),
+    value: nonPlaceholderStringSchema,
   })
   .strict();
 
@@ -50,12 +48,31 @@ export const projectBriefSchema = z
   })
   .strict();
 
+const requirementIdsSchema = z
+  .array(identifierSchema)
+  .min(1)
+  .superRefine((requirementIds, context) => {
+    const uniqueRequirementIds = new Set<string>();
+
+    requirementIds.forEach((requirementId, index) => {
+      if (uniqueRequirementIds.has(requirementId)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Requirement IDs must be unique',
+          path: [index],
+        });
+      }
+
+      uniqueRequirementIds.add(requirementId);
+    });
+  });
+
 export const deliverableSchema = z
   .object({
     id: identifierSchema,
     name: nonWhitespaceStringSchema,
     description: nonWhitespaceStringSchema,
-    requirementIds: z.array(identifierSchema).min(1),
+    requirementIds: requirementIdsSchema,
   })
   .strict();
 
@@ -66,7 +83,7 @@ export const clarificationQuestionSchema = z
     id: identifierSchema,
     question: nonWhitespaceStringSchema,
     priority: clarificationPrioritySchema,
-    requirementIds: z.array(identifierSchema).min(1),
+    requirementIds: requirementIdsSchema,
   })
   .strict();
 

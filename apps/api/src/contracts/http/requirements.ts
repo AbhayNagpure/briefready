@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   identifierSchema,
+  nonPlaceholderStringSchema,
   nonWhitespaceStringSchema,
   TO_BE_CONFIRMED,
 } from './common.js';
@@ -63,7 +64,7 @@ const confirmedRequirementSchema = z
   .object({
     ...requirementShape,
     status: z.literal('confirmed'),
-    value: nonWhitespaceStringSchema,
+    value: nonPlaceholderStringSchema,
     evidence: z.array(evidenceSchema).min(1),
   })
   .strict();
@@ -72,7 +73,7 @@ const unclearRequirementSchema = z
   .object({
     ...requirementShape,
     status: z.literal('unclear'),
-    value: nonWhitespaceStringSchema,
+    value: nonPlaceholderStringSchema,
     evidence: z.array(evidenceSchema).min(1),
   })
   .strict();
