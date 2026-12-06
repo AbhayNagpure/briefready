@@ -1,3 +1,5 @@
+import { ChevronDown } from 'lucide-react';
+
 import type { Requirement } from '../../../lib/briefs-api';
 
 type RequirementsPanelProps = {
@@ -9,41 +11,35 @@ const requirementGroups = [
   {
     status: 'confirmed',
     label: 'Confirmed',
-    description: 'Supported by explicit client wording',
     dotClassName: 'bg-positive',
-    borderClassName: 'border-positive',
+    countClassName: 'text-positive',
   },
   {
     status: 'unclear',
-    label: 'Unclear',
-    description: 'Mentioned but still needs definition',
+    label: 'Needs clarity',
     dotClassName: 'bg-caution',
-    borderClassName: 'border-caution',
+    countClassName: 'text-caution',
   },
   {
     status: 'missing',
-    label: 'Missing',
-    description: 'Not provided in the original request',
+    label: 'Not provided',
     dotClassName: 'bg-text-muted',
-    borderClassName: 'border-border-strong',
+    countClassName: 'text-text-muted',
   },
 ] as const;
-
-const humanizeCategory = (category: Requirement['category']) =>
-  category.replaceAll('_', ' ');
 
 export function RequirementsPanel({
   originalRequest,
   requirements,
 }: RequirementsPanelProps) {
   return (
-    <aside className="min-w-0 border-b border-border bg-surface lg:border-r lg:border-b-0">
-      <div className="space-y-10 px-6 py-8 sm:px-8 lg:px-6 xl:px-8">
+    <aside className="min-w-0 rounded-xl border border-border bg-surface lg:col-start-1 lg:row-start-1">
+      <div className="space-y-8 px-6 py-8 sm:px-8 lg:px-6 xl:px-8">
         <section aria-labelledby="original-request-heading">
           <h2 id="original-request-heading" className="text-base font-medium">
             Original request
           </h2>
-          <div className="mt-4 border-l-2 border-accent pl-4">
+          <div className="mt-3 rounded-lg border border-border bg-background px-4 py-3">
             <p className="whitespace-pre-wrap text-sm leading-6 text-text-secondary">
               {originalRequest}
             </p>
@@ -51,55 +47,52 @@ export function RequirementsPanel({
         </section>
 
         <section aria-labelledby="requirements-heading">
-          <div className="flex items-baseline justify-between gap-4">
-            <h2 id="requirements-heading" className="text-base font-medium">
-              Requirements
-            </h2>
-            <span className="text-xs tabular-nums text-text-muted">
-              {requirements.length}{' '}
-              {requirements.length === 1 ? 'item' : 'items'}
-            </span>
-          </div>
+          <h2 id="requirements-heading" className="text-base font-medium">
+            What we understood
+          </h2>
 
-          <div className="mt-6 space-y-10">
+          <div className="mt-3 border-y border-border">
             {requirementGroups.map((group) => {
               const groupedRequirements = requirements.filter(
                 (requirement) => requirement.status === group.status,
               );
 
               return (
-                <section
+                <details
                   key={group.status}
-                  aria-labelledby={`${group.status}-heading`}
+                  className="requirement-group border-b border-border last:border-b-0"
+                  open={group.status === 'confirmed'}
                 >
-                  <div className="flex items-start gap-3">
+                  <summary className="flex cursor-pointer items-center gap-3 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset">
                     <span
                       aria-hidden="true"
-                      className={`mt-1.5 size-2 shrink-0 rounded-sm ${group.dotClassName}`}
+                      className={`size-2 shrink-0 rounded-sm ${group.dotClassName}`}
                     />
-                    <div>
-                      <h3
-                        id={`${group.status}-heading`}
-                        className="text-sm font-medium"
-                      >
-                        {group.label} ({groupedRequirements.length})
-                      </h3>
-                      <p className="mt-1 text-xs leading-4 text-text-muted">
-                        {group.description}
-                      </p>
-                    </div>
-                  </div>
+                    <span className="min-w-0 flex-1 text-sm font-medium">
+                      {group.label}
+                    </span>
+                    <span
+                      className={`text-xs tabular-nums ${group.countClassName}`}
+                    >
+                      {groupedRequirements.length}
+                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="requirement-chevron size-4 shrink-0 text-text-muted transition-transform duration-150"
+                      strokeWidth={1.5}
+                    />
+                  </summary>
 
                   {groupedRequirements.length === 0 ? (
-                    <p className="mt-4 pl-5 text-sm text-text-muted">
-                      No {group.label.toLowerCase()} requirements
+                    <p className="border-t border-border py-4 pl-5 text-sm text-text-muted">
+                      Nothing in this section
                     </p>
                   ) : (
-                    <div className="mt-4 space-y-5">
+                    <div className="border-t border-border pl-5">
                       {groupedRequirements.map((requirement) => (
                         <article
                           key={requirement.id}
-                          className={`border-l-2 pl-4 ${group.borderClassName}`}
+                          className="border-b border-border py-4 last:border-b-0"
                         >
                           <h4 className="text-sm font-medium">
                             {requirement.label}
@@ -109,33 +102,35 @@ export function RequirementsPanel({
                           </p>
 
                           {'evidence' in requirement ? (
-                            <div className="mt-3 space-y-3">
-                              {requirement.evidence.map((item, index) => (
-                                <figure
-                                  key={`${requirement.id}-evidence-${index}`}
-                                >
-                                  <figcaption className="text-xs text-text-muted">
-                                    {item.source === 'original_request'
-                                      ? `Original request quotation · offsets ${item.startIndex}–${item.endIndex}`
-                                      : `Client answer ${item.clientAnswerId}`}
-                                  </figcaption>
-                                  <blockquote className="mt-1 border-l border-border-strong pl-3 text-sm leading-5 text-foreground">
-                                    “{item.excerpt}”
-                                  </blockquote>
-                                </figure>
-                              ))}
-                            </div>
+                            <details className="requirement-evidence mt-3">
+                              <summary className="w-fit cursor-pointer text-xs font-medium text-text-secondary underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                                {requirement.evidence.length === 1
+                                  ? 'View source'
+                                  : `View ${requirement.evidence.length} sources`}
+                              </summary>
+                              <div className="mt-3 space-y-3 border-l border-border-strong pl-3">
+                                {requirement.evidence.map((item, index) => (
+                                  <figure
+                                    key={`${requirement.id}-evidence-${index}`}
+                                  >
+                                    <figcaption className="text-xs text-text-muted">
+                                      {item.source === 'original_request'
+                                        ? 'From the original request'
+                                        : 'From a client answer'}
+                                    </figcaption>
+                                    <blockquote className="mt-1 text-sm leading-5 text-foreground">
+                                      “{item.excerpt}”
+                                    </blockquote>
+                                  </figure>
+                                ))}
+                              </div>
+                            </details>
                           ) : null}
-
-                          <p className="mt-3 text-xs text-text-muted">
-                            {requirement.id} ·{' '}
-                            {humanizeCategory(requirement.category)}
-                          </p>
                         </article>
                       ))}
                     </div>
                   )}
-                </section>
+                </details>
               );
             })}
           </div>

@@ -7,6 +7,23 @@
       name="description"
       content="BriefReady client requirement clarification tool"
     />
+    <script>
+      (() => {
+        let theme = 'dark';
+
+        try {
+          const savedTheme = window.localStorage.getItem('briefready-theme');
+          if (savedTheme === 'light' || savedTheme === 'dark') {
+            theme = savedTheme;
+          }
+        } catch {
+          // The default theme remains available when storage is blocked.
+        }
+
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+      })();
+    </script>
     <title>BriefReady</title>
   </head>
   <body>

@@ -4,24 +4,49 @@ import type {
   ProjectBrief,
 } from '../../lib/briefs-api';
 
-export const briefFieldDefinitions = [
-  ['projectName', 'Project name'],
-  ['summary', 'Summary'],
-  ['objectives', 'Objectives'],
-  ['targetAudience', 'Target audience'],
-  ['scope', 'Scope'],
-  ['exclusions', 'Exclusions'],
-  ['functionality', 'Functionality'],
-  ['design', 'Design'],
-  ['content', 'Content'],
-  ['responsibilities', 'Responsibilities'],
-  ['constraints', 'Constraints'],
-  ['timeline', 'Timeline'],
-  ['budget', 'Budget'],
-  ['successCriteria', 'Success criteria'],
-] as const satisfies ReadonlyArray<readonly [keyof ProjectBrief, string]>;
+type BriefFieldDefinition = readonly [keyof ProjectBrief, string];
 
-export type BriefFieldKey = (typeof briefFieldDefinitions)[number][0];
+export const briefFieldGroups = [
+  {
+    label: 'Project',
+    fields: [
+      ['projectName', 'Project name'],
+      ['summary', 'Summary'],
+      ['objectives', 'Objectives'],
+      ['targetAudience', 'Target audience'],
+    ],
+  },
+  {
+    label: 'Scope',
+    fields: [
+      ['scope', 'Scope'],
+      ['exclusions', 'Exclusions'],
+      ['functionality', 'Functionality'],
+      ['design', 'Design'],
+      ['content', 'Content'],
+    ],
+  },
+  {
+    label: 'Delivery',
+    fields: [
+      ['responsibilities', 'Responsibilities'],
+      ['constraints', 'Constraints'],
+      ['timeline', 'Timeline'],
+      ['budget', 'Budget'],
+      ['successCriteria', 'Success criteria'],
+    ],
+  },
+] as const satisfies ReadonlyArray<{
+  label: string;
+  fields: ReadonlyArray<BriefFieldDefinition>;
+}>;
+
+export const briefFieldDefinitions: ReadonlyArray<BriefFieldDefinition> =
+  briefFieldGroups.flatMap(
+    ({ fields }) => fields as ReadonlyArray<BriefFieldDefinition>,
+  );
+
+export type BriefFieldKey = keyof ProjectBrief;
 export type EditableBriefValues = Record<BriefFieldKey, string>;
 export type EditableDeliverable = Deliverable & { completed: boolean };
 export type EditableQuestion = ClarificationQuestion;
@@ -51,7 +76,7 @@ export const formatDeliverablesForCopy = (
     'Deliverables Checklist',
     ...deliverables.map(
       (deliverable) =>
-        `- [${deliverable.completed ? 'x' : ' '}] ${deliverable.name}\n  ${deliverable.description}\n  Requirements: ${deliverable.requirementIds.join(', ')}`,
+        `- [${deliverable.completed ? 'x' : ' '}] ${deliverable.name}\n  ${deliverable.description}`,
     ),
   ].join('\n\n');
 
@@ -62,6 +87,6 @@ export const formatQuestionsForCopy = (
     'Client Questions',
     ...questions.map(
       (question, index) =>
-        `${index + 1}. [${question.priority}] ${question.question}\n   Requirements: ${question.requirementIds.join(', ')}`,
+        `${index + 1}. [${question.priority}] ${question.question}`,
     ),
   ].join('\n\n');

@@ -8,7 +8,7 @@ export type ButtonProps = ComponentPropsWithRef<'button'> & {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    'border-accent bg-accent text-white hover:border-accent-hover hover:bg-accent-hover active:border-accent-hover active:bg-accent-hover',
+    'border-primary bg-primary text-on-primary hover:border-primary-hover hover:bg-primary-hover active:border-primary-hover active:bg-primary-hover',
   secondary:
     'border-border-strong bg-surface text-foreground hover:border-foreground/30 hover:bg-surface-subtle active:bg-surface-subtle',
 };

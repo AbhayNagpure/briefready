@@ -4,9 +4,23 @@ import {
   type AnalyzeResponse,
 } from '../../../api/src/contracts/http/analyze.js';
 import { apiErrorResponseSchema } from '../../../api/src/contracts/http/errors.js';
+import {
+  clarifyResponseSchema,
+  MAX_CLIENT_ANSWER_LENGTH,
+  type ClarificationAnswer,
+  type ClarifyRequest,
+  type ClarifyResponse,
+  type ClientAnswerRecord,
+} from '../../../api/src/contracts/http/clarify.js';
 
-export { MAX_REQUEST_LENGTH };
+export { MAX_CLIENT_ANSWER_LENGTH, MAX_REQUEST_LENGTH };
 export type { AnalyzeResponse };
+export type {
+  ClarificationAnswer,
+  ClarifyRequest,
+  ClarifyResponse,
+  ClientAnswerRecord,
+};
 export type Requirement = AnalyzeResponse['requirements'][number];
 export type ProjectBrief = AnalyzeResponse['brief'];
 export type Deliverable = AnalyzeResponse['deliverables'][number];
@@ -47,18 +61,23 @@ const responseBody = async (response: Response): Promise<unknown> => {
 const errorForResponse = (
   response: Response,
   body: unknown,
+  operation: 'analysis' | 'clarification' = 'analysis',
 ): BriefsApiError => {
   if (response.status === 429) {
     return new BriefsApiError(
       'rate-limit',
-      'Too many analysis requests were sent. Please wait a moment and try again.',
+      operation === 'analysis'
+        ? 'Too many analysis requests were sent. Please wait a moment and try again.'
+        : 'Too many clarification requests were sent. Your draft and answers are unchanged; wait a moment and try again.',
     );
   }
 
   if (response.status >= 500) {
     return new BriefsApiError(
       'server',
-      'The analysis service is temporarily unavailable. Your request is still here, so you can retry shortly.',
+      operation === 'analysis'
+        ? 'The analysis service is temporarily unavailable. Your request is still here, so you can retry shortly.'
+        : 'The clarification service is temporarily unavailable. Your draft and answers are unchanged.',
     );
   }
 
@@ -77,7 +96,9 @@ const errorForResponse = (
     response.status >= 400 && response.status < 500
       ? 'invalid-request'
       : 'server',
-    'The request could not be analyzed. Please try again.',
+    operation === 'analysis'
+      ? 'The request could not be analyzed. Please try again.'
+      : 'The clarification could not be applied. Your draft and answers are unchanged.',
   );
 };
 
@@ -117,6 +138,48 @@ export const analyzeBrief = async (
     throw new BriefsApiError(
       'invalid-response',
       'The server returned an unexpected response. Your request has not been changed.',
+    );
+  }
+
+  return result.data;
+};
+
+export const clarifyBrief = async (
+  request: ClarifyRequest,
+  signal?: AbortSignal,
+): Promise<ClarifyResponse> => {
+  let response: Response;
+
+  try {
+    response = await fetch(`${apiBaseUrl}/api/briefs/clarify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(request),
+      signal: signal ?? null,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
+
+    throw new BriefsApiError(
+      'network',
+      'BriefReady could not reach the server. Your draft and answers are unchanged.',
+    );
+  }
+
+  const body = await responseBody(response);
+
+  if (!response.ok) {
+    throw errorForResponse(response, body, 'clarification');
+  }
+
+  const result = clarifyResponseSchema.safeParse(body);
+
+  if (!result.success) {
+    throw new BriefsApiError(
+      'invalid-response',
+      'The server returned an unexpected clarification response. Your draft and answers are unchanged.',
     );
   }
 

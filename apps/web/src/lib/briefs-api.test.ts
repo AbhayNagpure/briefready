@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   analyzeBrief,
   BriefsApiError,
+  clarifyBrief,
   type AnalyzeResponse,
 } from './briefs-api';
 
@@ -124,6 +125,68 @@ describe('analyzeBrief', () => {
       kind: 'network',
       message:
         'BriefReady could not reach the server. Check your connection and try again.',
+    } satisfies Partial<BriefsApiError>);
+  });
+});
+
+describe('clarifyBrief', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const request = {
+    originalRequest: validResponse.originalRequest,
+    previousAnalysis: validResponse,
+    previousAnswers: [],
+    answers: [
+      {
+        questionId: 'question-1',
+        question: 'What is in scope?',
+        status: 'answered' as const,
+        answer: 'The website needs five pages.',
+      },
+    ],
+  };
+
+  it('validates a clarification response and sends the complete stateless context', async () => {
+    const response = {
+      analysis: validResponse,
+      answerHistory: [{ id: 'client-answer-1', ...request.answers[0] }],
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse(response));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(clarifyBrief(request)).resolves.toEqual(response);
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual(
+      request,
+    );
+  });
+
+  it('reports failure without supplying a replacement analysis', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline')),
+    );
+
+    await expect(clarifyBrief(request)).rejects.toMatchObject({
+      kind: 'network',
+      message:
+        'BriefReady could not reach the server. Your draft and answers are unchanged.',
+    } satisfies Partial<BriefsApiError>);
+  });
+
+  it('keeps server-side clarification failures specific to the existing draft', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({}, 503)),
+    );
+
+    await expect(clarifyBrief(request)).rejects.toMatchObject({
+      kind: 'server',
+      message:
+        'The clarification service is temporarily unavailable. Your draft and answers are unchanged.',
     } satisfies Partial<BriefsApiError>);
   });
 });
