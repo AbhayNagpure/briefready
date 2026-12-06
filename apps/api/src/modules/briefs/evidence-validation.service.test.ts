@@ -276,4 +276,42 @@ describe('validateRequirementEvidence', () => {
       ],
     });
   });
+
+  it('accepts exact evidence from an explicit client answer', () => {
+    const quotation = 'Visitors can submit a contact form.';
+    const result = validateRequirementEvidence(
+      'Build a portfolio website.',
+      [
+        confirmedRequirement({
+          sourceQuotations: [quotation],
+          statement: quotation,
+        }),
+      ],
+      [{ id: 'client-answer-1', answer: `  ${quotation}  ` }],
+    );
+
+    expect(result.requirements[0]).toMatchObject({
+      status: 'confirmed',
+      evidence: [
+        {
+          source: 'client_answer',
+          clientAnswerId: 'client-answer-1',
+          excerpt: quotation,
+        },
+      ],
+    });
+  });
+
+  it('rejects fabricated evidence attributed to a client answer', () => {
+    const result = validateRequirementEvidence(
+      'Build a portfolio website.',
+      [confirmedRequirement({ sourceQuotations: ['Invented answer.'] })],
+      [{ id: 'client-answer-1', answer: 'Use a contact form.' }],
+    );
+
+    expect(result.requirements[0]).toMatchObject({
+      status: 'missing',
+      value: TO_BE_CONFIRMED,
+    });
+  });
 });

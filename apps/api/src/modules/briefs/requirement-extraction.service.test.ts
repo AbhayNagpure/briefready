@@ -13,7 +13,10 @@ vi.mock('../../integrations/groq.js', async (importOriginal) => {
 });
 
 import { GroqIntegrationError } from '../../integrations/groq.js';
-import { requirementExtractionSystemPrompt } from './requirement-extraction.prompt.js';
+import {
+  requirementClarificationSystemPrompt,
+  requirementExtractionSystemPrompt,
+} from './requirement-extraction.prompt.js';
 import { rawRequirementExtractionJsonSchema } from './requirement-extraction-response.schema.js';
 import { extractRequirements } from './requirement-extraction.service.js';
 
@@ -76,6 +79,25 @@ describe('extractRequirements', () => {
     await expect(extractRequirements('Synthetic request')).rejects.toBe(
       providerError,
     );
+  });
+
+  it('passes the original request and explicit answers as separate user messages', async () => {
+    requestStructuredJsonCompletionMock.mockResolvedValue(validResponse);
+    const originalRequest = '  Build a portfolio website.  ';
+    const answer = '  Visitors can submit a contact form.  ';
+
+    await extractRequirements(originalRequest, [
+      { question: 'What functionality is required?', answer },
+    ]);
+
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledWith({
+      systemInstructions: requirementClarificationSystemPrompt,
+      userMessages: [
+        originalRequest,
+        `Clarification question: What functionality is required?\nClient answer: ${answer}`,
+      ],
+      responseSchema: expect.any(Object),
+    });
   });
 
   it('preserves malformed-response failures from the provider boundary', async () => {

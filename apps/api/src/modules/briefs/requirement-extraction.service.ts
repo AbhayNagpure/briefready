@@ -2,7 +2,10 @@ import {
   GroqIntegrationError,
   requestStructuredJsonCompletion,
 } from '../../integrations/groq.js';
-import { requirementExtractionSystemPrompt } from './requirement-extraction.prompt.js';
+import {
+  requirementClarificationSystemPrompt,
+  requirementExtractionSystemPrompt,
+} from './requirement-extraction.prompt.js';
 import {
   rawRequirementExtractionJsonSchema,
   rawRequirementExtractionResponseSchema,
@@ -17,10 +20,21 @@ const requirementExtractionResponseSchema = {
 
 export const extractRequirements = async (
   clientRequest: string,
+  clientAnswers: readonly RequirementExtractionClientAnswer[] = [],
 ): Promise<RawExtractedRequirement[]> => {
+  const userMessages = [
+    clientRequest,
+    ...clientAnswers.map(
+      ({ question, answer }) =>
+        `Clarification question: ${question}\nClient answer: ${answer}`,
+    ),
+  ];
   const response = await requestStructuredJsonCompletion({
-    systemInstructions: requirementExtractionSystemPrompt,
-    userMessages: [clientRequest],
+    systemInstructions:
+      clientAnswers.length === 0
+        ? requirementExtractionSystemPrompt
+        : requirementClarificationSystemPrompt,
+    userMessages,
     responseSchema: requirementExtractionResponseSchema,
   });
 
@@ -35,4 +49,9 @@ export const extractRequirements = async (
   }
 
   return validationResult.data.requirements;
+};
+
+export type RequirementExtractionClientAnswer = {
+  question: string;
+  answer: string;
 };

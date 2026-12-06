@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+
+import type { AnalyzeResponse } from './analyze.js';
+import { clarifyRequestSchema } from './clarify.js';
+
+const missingField = { status: 'missing', value: 'To be confirmed' } as const;
+const previousAnalysis: AnalyzeResponse = {
+  originalRequest: '  Build a portfolio website.  ',
+  brief: {
+    projectName: missingField,
+    summary: missingField,
+    objectives: missingField,
+    targetAudience: missingField,
+    scope: missingField,
+    exclusions: missingField,
+    functionality: missingField,
+    design: missingField,
+    content: missingField,
+    responsibilities: missingField,
+    constraints: missingField,
+    timeline: missingField,
+    budget: missingField,
+    successCriteria: missingField,
+  },
+  requirements: [
+    {
+      id: 'requirement-1',
+      category: 'functionality',
+      label: 'Required functionality',
+      status: 'missing',
+      value: 'To be confirmed',
+    },
+  ],
+  deliverables: [],
+  clarificationQuestions: [
+    {
+      id: 'question-1',
+      question: 'What functionality is required?',
+      priority: 'high',
+      requirementIds: ['requirement-1'],
+    },
+  ],
+};
+
+const validRequest = {
+  originalRequest: previousAnalysis.originalRequest,
+  previousAnalysis,
+  previousAnswers: [],
+  answers: [
+    {
+      questionId: 'question-1',
+      question: 'What functionality is required?',
+      status: 'answered',
+      answer: '  Visitors can submit a contact form.  ',
+    },
+  ],
+} as const;
+
+describe('clarifyRequestSchema', () => {
+  it('accepts an explicit answer without changing its wording', () => {
+    const result = clarifyRequestSchema.parse(validRequest);
+
+    expect(result.answers[0]).toMatchObject({
+      answer: '  Visitors can submit a contact form.  ',
+    });
+  });
+
+  it('accepts an explicitly skipped unresolved question', () => {
+    expect(
+      clarifyRequestSchema.safeParse({
+        ...validRequest,
+        answers: [
+          {
+            questionId: 'question-1',
+            question: 'What functionality is required?',
+            status: 'skipped',
+          },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects whitespace-only answers', () => {
+    const result = clarifyRequestSchema.safeParse({
+      ...validRequest,
+      answers: [{ ...validRequest.answers[0], answer: '   ' }],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a changed original request', () => {
+    const result = clarifyRequestSchema.safeParse({
+      ...validRequest,
+      originalRequest: 'Build something else.',
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects duplicate and already-resolved answer references', () => {
+    const result = clarifyRequestSchema.safeParse({
+      ...validRequest,
+      answers: [validRequest.answers[0], validRequest.answers[0]],
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects question text that does not match the referenced question', () => {
+    const result = clarifyRequestSchema.safeParse({
+      ...validRequest,
+      answers: [
+        {
+          ...validRequest.answers[0],
+          question: 'A fabricated question?',
+        },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+  });
+});

@@ -9,7 +9,7 @@ import { requirementSchema } from './requirements.js';
 
 export const MAX_REQUEST_LENGTH = 8_000;
 
-const clientRequestSchema = z
+export const clientRequestSchema = z
   .string()
   .max(MAX_REQUEST_LENGTH)
   .refine((request) => request.trim().length > 0, {

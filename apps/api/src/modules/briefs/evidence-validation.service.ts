@@ -29,6 +29,11 @@ export type EvidenceValidationResult = {
   exclusionRequirementIds: string[];
 };
 
+export type ClientAnswerEvidenceSource = {
+  id: string;
+  answer: string;
+};
+
 const createDuplicateKey = (requirement: RawExtractedRequirement): string =>
   JSON.stringify({
     category: requirement.category,
@@ -84,6 +89,7 @@ const consolidateExactDuplicates = (
 const locateEvidence = (
   originalRequest: string,
   quotation: string,
+  clientAnswers: readonly ClientAnswerEvidenceSource[],
 ): Evidence | undefined => {
   if (quotation.trim().length === 0) {
     return undefined;
@@ -92,7 +98,17 @@ const locateEvidence = (
   const startIndex = originalRequest.indexOf(quotation);
 
   if (startIndex === -1) {
-    return undefined;
+    const matchingAnswer = clientAnswers.find(({ answer }) =>
+      answer.includes(quotation),
+    );
+
+    return matchingAnswer === undefined
+      ? undefined
+      : {
+          source: 'client_answer',
+          clientAnswerId: matchingAnswer.id,
+          excerpt: quotation,
+        };
   }
 
   return {
@@ -119,13 +135,14 @@ const validateRequirement = (
   originalRequest: string,
   requirement: RawExtractedRequirement,
   id: string,
+  clientAnswers: readonly ClientAnswerEvidenceSource[],
 ): Requirement => {
   if (requirement.status === 'missing') {
     return createMissingRequirement(id, requirement.category);
   }
 
   const matchingEvidence = requirement.sourceQuotations.flatMap((quotation) => {
-    const evidence = locateEvidence(originalRequest, quotation);
+    const evidence = locateEvidence(originalRequest, quotation, clientAnswers);
     return evidence === undefined ? [] : [evidence];
   });
 
@@ -156,6 +173,7 @@ const validateRequirement = (
 export const validateRequirementEvidence = (
   originalRequest: string,
   extractedRequirements: readonly RawExtractedRequirement[],
+  clientAnswers: readonly ClientAnswerEvidenceSource[] = [],
 ): EvidenceValidationResult => {
   const requirements: Requirement[] = [];
   const exclusionRequirementIds: string[] = [];
@@ -168,6 +186,7 @@ export const validateRequirementEvidence = (
       originalRequest,
       extractedRequirement,
       id,
+      clientAnswers,
     );
 
     requirements.push(requirement);
