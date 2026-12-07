@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 export const TO_BE_CONFIRMED = 'To be confirmed' as const;
 
+export const contentLanguageSchema = z.enum(['english', 'hinglish']);
+
+export type ContentLanguage = z.infer<typeof contentLanguageSchema>;
+
 export const nonWhitespaceStringSchema = z
   .string()
   .refine((value) => value.trim().length > 0, {

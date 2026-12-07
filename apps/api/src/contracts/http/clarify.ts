@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
 import { analyzeResponseSchema, clientRequestSchema } from './analyze.js';
-import { identifierSchema, nonWhitespaceStringSchema } from './common.js';
+import {
+  contentLanguageSchema,
+  identifierSchema,
+  nonWhitespaceStringSchema,
+} from './common.js';
 
 export const MAX_CLIENT_ANSWER_LENGTH = 4_000;
 export const MAX_CLARIFICATION_ANSWERS = 25;
@@ -96,6 +100,7 @@ const addDuplicateIssues = (
 
 export const clarifyRequestSchema = z
   .object({
+    language: contentLanguageSchema.default('english'),
     originalRequest: clientRequestSchema,
     previousAnalysis: analyzeResponseSchema,
     previousAnswers: z
@@ -108,6 +113,14 @@ export const clarifyRequestSchema = z
   })
   .strict()
   .superRefine((request, context) => {
+    if (request.language !== request.previousAnalysis.language) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Language must match the previous analysis',
+        path: ['language'],
+      });
+    }
+
     if (request.originalRequest !== request.previousAnalysis.originalRequest) {
       context.addIssue({
         code: 'custom',

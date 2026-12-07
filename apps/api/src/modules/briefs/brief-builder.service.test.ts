@@ -92,7 +92,7 @@ describe('buildStructuredBrief', () => {
     expect(result.brief.design).toEqual({
       status: 'unclear',
       value:
-        'Needs clarification:\n- Unclear design requirement\n\nPending: To be confirmed',
+        'Needs an answer:\n- Unclear design requirement\n\nStill open: To be confirmed',
     });
     expect(result.brief.budget).toEqual({
       status: 'missing',
@@ -179,23 +179,22 @@ describe('buildStructuredBrief', () => {
       ),
     ).toEqual([
       {
-        question:
-          'Beyond the confirmed project description, what additional pages or scope items are required?',
+        question: 'What other pages or work should be included?',
         priority: 'high',
         requirementIds: ['requirement-2'],
       },
       {
-        question: 'What functionality must the solution provide?',
+        question: 'What should people be able to do?',
         priority: 'high',
         requirementIds: ['requirement-3'],
       },
       {
-        question: 'How should project responsibilities be divided?',
+        question: 'Who will handle each part of the project?',
         priority: 'high',
         requirementIds: ['requirement-4'],
       },
       {
-        question: 'What acceptance criteria will define successful delivery?',
+        question: 'How will you decide the finished work is ready?',
         priority: 'high',
         requirementIds: ['requirement-5'],
       },
@@ -222,8 +221,7 @@ describe('buildStructuredBrief', () => {
     );
 
     const functionalityQuestions = result.clarificationQuestions.filter(
-      ({ question }) =>
-        question === 'What functionality must the solution provide?',
+      ({ question }) => question === 'What should people be able to do?',
     );
 
     expect(functionalityQuestions).toHaveLength(1);
@@ -312,7 +310,7 @@ describe('buildStructuredBrief', () => {
     expect(result.brief.scope).toEqual({
       status: 'unclear',
       value:
-        'Confirmed:\n- Build a five-page portfolio website with Home, About, Services, Work, and Contact pages.\n\nPending: To be confirmed',
+        'Confirmed:\n- Build a five-page portfolio website with Home, About, Services, Work, and Contact pages.\n\nStill open: To be confirmed',
     });
     expect(result.brief.functionality).toEqual({
       status: 'confirmed',
@@ -325,7 +323,7 @@ describe('buildStructuredBrief', () => {
     expect(result.brief.responsibilities).toEqual({
       status: 'unclear',
       value:
-        'Confirmed:\n- The client will provide approved copy.\n\nPending: To be confirmed',
+        'Confirmed:\n- The client will provide approved copy.\n\nStill open: To be confirmed',
     });
     expect(
       result.deliverables.map(({ requirementIds }) => requirementIds),
@@ -335,20 +333,18 @@ describe('buildStructuredBrief', () => {
     ).not.toEqual(expect.arrayContaining(['requirement-3', 'requirement-4']));
     expect(result.clarificationQuestions).toContainEqual(
       expect.objectContaining({
-        question:
-          'Beyond the confirmed responsibilities, how should the remaining responsibilities be divided?',
+        question: 'Who will handle the work that is still unassigned?',
         requirementIds: ['requirement-6'],
       }),
     );
     expect(result.clarificationQuestions).toContainEqual(
       expect.objectContaining({
-        question:
-          'Beyond the confirmed project description, what additional pages or scope items are required?',
+        question: 'What other pages or work should be included?',
       }),
     );
     expect(
       result.clarificationQuestions.some(({ question }) =>
-        question.includes('What pages or other scope items are required?'),
+        question.includes('Which pages or work should be included?'),
       ),
     ).toBe(false);
     expect(analyzeResponseSchema.safeParse(result).success).toBe(true);
@@ -392,6 +388,56 @@ describe('buildStructuredBrief', () => {
           status: 'missing',
         }),
       ]),
+    );
+  });
+
+  it('uses specific AI questions and choices in the selected language', () => {
+    const result = buildStructuredBrief(
+      {
+        ...validationResult([
+          confirmedRequirement(
+            'requirement-1',
+            'project_overview',
+            'Video portfolio website banana hai.',
+          ),
+          unresolvedRequirement('requirement-2', 'functionality', 'missing'),
+        ]),
+        clarificationSuggestions: new Map([
+          [
+            'requirement-2',
+            {
+              question: 'Aapki website par log videos kaise dekhenge?',
+              whyItMatters:
+                'Is choice se hosting ka kaam aur cost badal sakti hai.',
+              suggestedAnswers: [
+                {
+                  label: 'YouTube ya Vimeo links',
+                  tradeoff: 'Hosting ka kaam usually kam hota hai.',
+                },
+                {
+                  label: 'Videos direct upload',
+                  tradeoff: 'Control zyada, par cost badh sakti hai.',
+                },
+              ],
+              priority: 'high',
+            },
+          ],
+        ]),
+      },
+      'hinglish',
+    );
+
+    expect(result.language).toBe('hinglish');
+    expect(result.clarificationQuestions).toContainEqual(
+      expect.objectContaining({
+        question: 'Aapki website par log videos kaise dekhenge?',
+        whyItMatters: 'Is choice se hosting ka kaam aur cost badal sakti hai.',
+        suggestedAnswers: [
+          expect.objectContaining({ label: 'YouTube ya Vimeo links' }),
+          expect.objectContaining({ label: 'Videos direct upload' }),
+        ],
+        requirementIds: ['requirement-2'],
+      }),
     );
   });
 });

@@ -23,6 +23,7 @@ const unresolvedField = (status: 'unclear' | 'missing') => ({
 });
 
 const validAnalyzeResponse = {
+  language: 'english',
   originalRequest: 'Customers need to book appointments online.',
   brief: {
     projectName: confirmedField('Appointment Portal'),
@@ -76,6 +77,8 @@ const validAnalyzeResponse = {
     {
       id: 'question-1',
       question: 'What budget has been allocated to the project?',
+      whyItMatters: 'The budget affects project choices.',
+      suggestedAnswers: [],
       priority: 'high',
       requirementIds: ['requirement-2'],
     },
@@ -103,6 +106,24 @@ describe('analyzeRequestSchema', () => {
     const request = 'a'.repeat(MAX_REQUEST_LENGTH);
 
     expect(analyzeRequestSchema.parse({ request }).request).toBe(request);
+  });
+
+  it('defaults to English and accepts Hinglish output', () => {
+    expect(
+      analyzeRequestSchema.parse({ request: 'Build a site.' }).language,
+    ).toBe('english');
+    expect(
+      analyzeRequestSchema.parse({
+        request: 'Mujhe website chahiye.',
+        language: 'hinglish',
+      }).language,
+    ).toBe('hinglish');
+    expect(
+      analyzeRequestSchema.safeParse({
+        request: 'Build a site.',
+        language: 'hindi',
+      }).success,
+    ).toBe(false);
   });
 });
 

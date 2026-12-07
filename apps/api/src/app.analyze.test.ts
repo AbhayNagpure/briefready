@@ -78,6 +78,12 @@ const extractedResponse = {
       sourceQuotations: ['The launch date is flexible.'],
       suggestedClarificationQuestion: {
         question: 'What is the required launch date?',
+        whyItMatters: 'The date affects delivery planning.',
+        suggestedAnswers: [
+          { label: 'Use a fixed launch date', tradeoff: null },
+          { label: 'Use a flexible launch window', tradeoff: null },
+          { label: 'No launch deadline', tradeoff: null },
+        ],
         priority: 'high',
       },
     },
@@ -89,6 +95,12 @@ const extractedResponse = {
       sourceQuotations: [],
       suggestedClarificationQuestion: {
         question: 'What are the acceptance criteria?',
+        whyItMatters: 'This answer defines final approval.',
+        suggestedAnswers: [
+          { label: 'Approve against an agreed checklist', tradeoff: null },
+          { label: 'Approve after a client review', tradeoff: null },
+          { label: 'Approve after user testing', tradeoff: null },
+        ],
         priority: 'high',
       },
     },
@@ -187,6 +199,18 @@ describe('POST /api/briefs/analyze', () => {
           sourceQuotations: ['modern'],
           suggestedClarificationQuestion: {
             question: 'What observable design characteristics define modern?',
+            whyItMatters: 'This answer guides the design.',
+            suggestedAnswers: [
+              {
+                label: 'Use a clean layout with neutral colours',
+                tradeoff: null,
+              },
+              {
+                label: 'Use a bold layout with large visuals',
+                tradeoff: null,
+              },
+              { label: 'Match an existing brand style', tradeoff: null },
+            ],
             priority: 'low',
           },
         },

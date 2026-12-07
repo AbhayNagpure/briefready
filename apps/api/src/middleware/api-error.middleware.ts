@@ -1,4 +1,4 @@
-import type { ErrorRequestHandler, RequestHandler } from 'express';
+import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 
 import type { ApiErrorResponse } from '../contracts/http/errors.js';
 import { GroqIntegrationError } from '../integrations/groq.js';
@@ -15,6 +15,13 @@ export class RequestValidationError extends Error {
   }
 }
 
+export class OriginNotAllowedError extends Error {
+  constructor() {
+    super('The request origin is not allowed.');
+    this.name = 'OriginNotAllowedError';
+  }
+}
+
 const hasStatus = (error: unknown, status: number): boolean =>
   typeof error === 'object' &&
   error !== null &&
@@ -22,10 +29,10 @@ const hasStatus = (error: unknown, status: number): boolean =>
   error.status === status;
 
 const sendError = (
-  response: Parameters<ErrorRequestHandler>[2],
+  response: Response,
   status: number,
   body: ApiErrorResponse,
-) => {
+): void => {
   response.status(status).json(body);
 };
 
@@ -62,6 +69,7 @@ export const apiErrorHandler: ErrorRequestHandler = (
   response,
   _next,
 ) => {
+  // Express identifies error middleware by its four-argument signature.
   void _next;
 
   if (error instanceof RequestValidationError) {
@@ -70,6 +78,16 @@ export const apiErrorHandler: ErrorRequestHandler = (
         code: 'VALIDATION_ERROR',
         message: error.message,
         details: error.details,
+      },
+    });
+    return;
+  }
+
+  if (error instanceof OriginNotAllowedError) {
+    sendError(response, 403, {
+      error: {
+        code: 'ORIGIN_NOT_ALLOWED',
+        message: error.message,
       },
     });
     return;

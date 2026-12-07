@@ -5,6 +5,7 @@ import { clarifyRequestSchema } from './clarify.js';
 
 const missingField = { status: 'missing', value: 'To be confirmed' } as const;
 const previousAnalysis: AnalyzeResponse = {
+  language: 'english',
   originalRequest: '  Build a portfolio website.  ',
   brief: {
     projectName: missingField,
@@ -36,6 +37,8 @@ const previousAnalysis: AnalyzeResponse = {
     {
       id: 'question-1',
       question: 'What functionality is required?',
+      whyItMatters: 'This answer changes the work and cost.',
+      suggestedAnswers: [],
       priority: 'high',
       requirementIds: ['requirement-1'],
     },
@@ -43,6 +46,7 @@ const previousAnalysis: AnalyzeResponse = {
 };
 
 const validRequest = {
+  language: 'english',
   originalRequest: previousAnalysis.originalRequest,
   previousAnalysis,
   previousAnswers: [],
@@ -96,6 +100,15 @@ describe('clarifyRequestSchema', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+
+  it('rejects a language change during clarification', () => {
+    expect(
+      clarifyRequestSchema.safeParse({
+        ...validRequest,
+        language: 'hinglish',
+      }).success,
+    ).toBe(false);
   });
 
   it('rejects duplicate and already-resolved answer references', () => {

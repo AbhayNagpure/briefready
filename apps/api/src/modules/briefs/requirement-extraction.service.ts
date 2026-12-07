@@ -3,9 +3,10 @@ import {
   requestStructuredJsonCompletion,
 } from '../../integrations/groq.js';
 import {
-  requirementClarificationSystemPrompt,
-  requirementExtractionSystemPrompt,
+  buildRequirementClarificationSystemPrompt,
+  buildRequirementExtractionSystemPrompt,
 } from './requirement-extraction.prompt.js';
+import type { ContentLanguage } from '../../contracts/http/common.js';
 import {
   rawRequirementExtractionJsonSchema,
   rawRequirementExtractionResponseSchema,
@@ -14,26 +15,30 @@ import {
 
 const requirementExtractionResponseSchema = {
   name: 'briefready_requirement_extraction',
-  description: 'Requirements extracted from a client project request.',
   schema: rawRequirementExtractionJsonSchema,
 };
 
 export const extractRequirements = async (
   clientRequest: string,
   clientAnswers: readonly RequirementExtractionClientAnswer[] = [],
+  language: ContentLanguage = 'english',
 ): Promise<RawExtractedRequirement[]> => {
+  const formatClientAnswer = ({
+    question,
+    answer,
+  }: RequirementExtractionClientAnswer) =>
+    language === 'hinglish'
+      ? `Sawaal: ${question}\nClient ka answer: ${answer}`
+      : `Clarification question: ${question}\nClient answer: ${answer}`;
   const userMessages = [
     clientRequest,
-    ...clientAnswers.map(
-      ({ question, answer }) =>
-        `Clarification question: ${question}\nClient answer: ${answer}`,
-    ),
+    ...clientAnswers.map(formatClientAnswer),
   ];
   const response = await requestStructuredJsonCompletion({
     systemInstructions:
       clientAnswers.length === 0
-        ? requirementExtractionSystemPrompt
-        : requirementClarificationSystemPrompt,
+        ? buildRequirementExtractionSystemPrompt(language)
+        : buildRequirementClarificationSystemPrompt(language),
     userMessages,
     responseSchema: requirementExtractionResponseSchema,
   });

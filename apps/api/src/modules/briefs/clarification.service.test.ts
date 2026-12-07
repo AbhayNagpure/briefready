@@ -82,6 +82,7 @@ if (functionalityQuestion === undefined) {
 const request = (
   answer: ClarifyRequest['answers'][number],
 ): ClarifyRequest => ({
+  language: 'english',
   originalRequest,
   previousAnalysis,
   previousAnswers: [],
@@ -163,6 +164,8 @@ describe('clarifyBrief', () => {
         sourceQuotations: ['Launch in June.', answer],
         suggestedClarificationQuestion: {
           question: 'Which launch month governs?',
+          whyItMatters: 'The date affects delivery planning.',
+          suggestedAnswers: [],
           priority: 'high',
         },
       },

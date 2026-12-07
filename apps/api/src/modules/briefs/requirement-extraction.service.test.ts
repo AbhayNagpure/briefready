@@ -14,11 +14,19 @@ vi.mock('../../integrations/groq.js', async (importOriginal) => {
 
 import { GroqIntegrationError } from '../../integrations/groq.js';
 import {
+  buildRequirementClarificationSystemPrompt,
+  buildRequirementExtractionSystemPrompt,
   requirementClarificationSystemPrompt,
   requirementExtractionSystemPrompt,
 } from './requirement-extraction.prompt.js';
 import { rawRequirementExtractionJsonSchema } from './requirement-extraction-response.schema.js';
 import { extractRequirements } from './requirement-extraction.service.js';
+
+const suggestedAnswers = [
+  { label: 'Share a fixed date', tradeoff: null },
+  { label: 'Use a flexible date range', tradeoff: null },
+  { label: 'No fixed date yet', tradeoff: null },
+] as const;
 
 const validResponse = {
   requirements: [
@@ -38,6 +46,8 @@ const validResponse = {
       sourceQuotations: [],
       suggestedClarificationQuestion: {
         question: 'What is the required launch date?',
+        whyItMatters: 'The date affects delivery planning.',
+        suggestedAnswers,
         priority: 'high',
       },
     },
@@ -63,7 +73,6 @@ describe('extractRequirements', () => {
       userMessages: [clientRequest],
       responseSchema: {
         name: 'briefready_requirement_extraction',
-        description: 'Requirements extracted from a client project request.',
         schema: rawRequirementExtractionJsonSchema,
       },
     });
@@ -81,6 +90,22 @@ describe('extractRequirements', () => {
     );
   });
 
+  it('requests natural Hinglish while keeping the original message separate', async () => {
+    requestStructuredJsonCompletionMock.mockResolvedValue(validResponse);
+    const originalRequest = '  Mujhe ek website chahiye.  ';
+
+    await extractRequirements(originalRequest, [], 'hinglish');
+
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledWith({
+      systemInstructions: buildRequirementExtractionSystemPrompt('hinglish'),
+      userMessages: [originalRequest],
+      responseSchema: expect.any(Object),
+    });
+    expect(
+      requestStructuredJsonCompletionMock.mock.calls[0]?.[0].systemInstructions,
+    ).toContain('Roman-script Hinglish');
+  });
+
   it('passes the original request and explicit answers as separate user messages', async () => {
     requestStructuredJsonCompletionMock.mockResolvedValue(validResponse);
     const originalRequest = '  Build a portfolio website.  ';
@@ -95,6 +120,27 @@ describe('extractRequirements', () => {
       userMessages: [
         originalRequest,
         `Clarification question: What functionality is required?\nClient answer: ${answer}`,
+      ],
+      responseSchema: expect.any(Object),
+    });
+  });
+
+  it('uses a Hinglish wrapper without changing the client answer', async () => {
+    requestStructuredJsonCompletionMock.mockResolvedValue(validResponse);
+    const originalRequest = 'Mujhe portfolio website chahiye.';
+    const answer = '  Local families aur nearby customers  ';
+
+    await extractRequirements(
+      originalRequest,
+      [{ question: 'Website kaun use karega?', answer }],
+      'hinglish',
+    );
+
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledWith({
+      systemInstructions: buildRequirementClarificationSystemPrompt('hinglish'),
+      userMessages: [
+        originalRequest,
+        `Sawaal: Website kaun use karega?\nClient ka answer: ${answer}`,
       ],
       responseSchema: expect.any(Object),
     });

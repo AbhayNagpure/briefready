@@ -33,7 +33,10 @@ export const analyzeBriefHandler: RequestHandler = async (
   }
 
   try {
-    const analysis = await analyzeClientRequest(validationResult.data.request);
+    const analysis = await analyzeClientRequest(
+      validationResult.data.request,
+      validationResult.data.language,
+    );
     response.status(200).json(analysis);
   } catch (error) {
     next(error);

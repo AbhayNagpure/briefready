@@ -88,10 +88,19 @@ export const deliverableSchema = z
 
 export const clarificationPrioritySchema = z.enum(['high', 'medium', 'low']);
 
+export const clarificationAnswerOptionSchema = z
+  .object({
+    label: nonWhitespaceStringSchema,
+    tradeoff: z.union([nonWhitespaceStringSchema, z.null()]),
+  })
+  .strict();
+
 export const clarificationQuestionSchema = z
   .object({
     id: identifierSchema,
     question: nonWhitespaceStringSchema,
+    whyItMatters: nonWhitespaceStringSchema,
+    suggestedAnswers: z.array(clarificationAnswerOptionSchema).max(4),
     priority: clarificationPrioritySchema,
     requirementIds: requirementIdsSchema,
   })
@@ -101,4 +110,7 @@ export type BriefField = z.infer<typeof briefFieldSchema>;
 export type ProjectBrief = z.infer<typeof projectBriefSchema>;
 export type Deliverable = z.infer<typeof deliverableSchema>;
 export type ClarificationPriority = z.infer<typeof clarificationPrioritySchema>;
+export type ClarificationAnswerOption = z.infer<
+  typeof clarificationAnswerOptionSchema
+>;
 export type ClarificationQuestion = z.infer<typeof clarificationQuestionSchema>;

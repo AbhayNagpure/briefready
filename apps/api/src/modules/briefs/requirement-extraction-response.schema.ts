@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
 import { nonWhitespaceStringSchema } from '../../contracts/http/common.js';
-import { clarificationPrioritySchema } from '../../contracts/http/brief.js';
+import {
+  clarificationAnswerOptionSchema,
+  clarificationPrioritySchema,
+} from '../../contracts/http/brief.js';
 import {
   requirementCategorySchema,
   requirementStatusSchema,
@@ -11,13 +14,22 @@ const sourceQuotationSchema = nonWhitespaceStringSchema.describe(
   'An exact, verbatim quotation from the original client request.',
 );
 
-const suggestedClarificationQuestionSchema = z
+export const suggestedClarificationQuestionSchema = z
   .object({
     question: nonWhitespaceStringSchema.describe(
       'One concise question that resolves the requirement.',
     ),
+    whyItMatters: nonWhitespaceStringSchema.describe(
+      'One short sentence explaining why the answer matters.',
+    ),
+    suggestedAnswers: z
+      .array(clarificationAnswerOptionSchema)
+      .length(3)
+      .describe(
+        'Exactly three project-relevant answer choices. These are suggestions, not facts.',
+      ),
     priority: clarificationPrioritySchema.describe(
-      'Impact on scope, cost, delivery, or acceptance criteria.',
+      'Impact on scope, cost, deadline, responsibilities, or completion.',
     ),
   })
   .strict();
@@ -107,6 +119,25 @@ const generatedJsonSchema = z.toJSONSchema(
 // The provider receives the schema body, not a JSON Schema dialect declaration.
 delete generatedJsonSchema.$schema;
 
+const removeSchemaDescriptions = (value: unknown): void => {
+  if (typeof value !== 'object' || value === null) {
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    value.forEach(removeSchemaDescriptions);
+    return;
+  }
+
+  const schemaNode = value as Record<string, unknown>;
+  delete schemaNode.description;
+  Object.values(schemaNode).forEach(removeSchemaDescriptions);
+};
+
+// Language rules belong in the system prompt. English schema descriptions can
+// otherwise pull generated client-facing text back to English in Hinglish mode.
+removeSchemaDescriptions(generatedJsonSchema);
+
 export const rawRequirementExtractionJsonSchema = generatedJsonSchema;
 
 export type RawExtractedRequirement = z.infer<
@@ -114,4 +145,7 @@ export type RawExtractedRequirement = z.infer<
 >;
 export type RawRequirementExtractionResponse = z.infer<
   typeof rawRequirementExtractionResponseSchema
+>;
+export type SuggestedClarificationQuestion = z.infer<
+  typeof suggestedClarificationQuestionSchema
 >;

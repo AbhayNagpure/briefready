@@ -7,7 +7,10 @@ import {
   type BriefField,
   type ClarificationPriority,
 } from '../../contracts/http/brief.js';
-import { TO_BE_CONFIRMED } from '../../contracts/http/common.js';
+import {
+  TO_BE_CONFIRMED,
+  type ContentLanguage,
+} from '../../contracts/http/common.js';
 import {
   requirementCategorySchema,
   requirementSchema,
@@ -15,9 +18,10 @@ import {
   type RequirementCategory,
 } from '../../contracts/http/requirements.js';
 import {
-  requirementCategoryLabels,
+  requirementCategoryLabelsFor,
   type EvidenceValidationResult,
 } from './evidence-validation.service.js';
+import type { SuggestedClarificationQuestion } from './requirement-extraction-response.schema.js';
 
 const essentialDecisionCategories = [
   'scope',
@@ -36,81 +40,68 @@ const deliverableCategories = new Set<RequirementCategory>([
 
 const questionDefinitions = {
   project_overview: {
-    question: 'What project overview should the brief use?',
-    remainingQuestion:
-      'What remaining project overview details must be confirmed?',
+    question: 'What are you asking us to build?',
+    remainingQuestion: 'What else should we know about the project?',
     priority: 'low',
   },
   objectives: {
-    question: 'What outcomes should the project achieve?',
-    remainingQuestion:
-      'Beyond the confirmed outcomes, what additional outcomes must be defined?',
+    question: 'What should this project help you achieve?',
+    remainingQuestion: 'What other results should this project achieve?',
     priority: 'medium',
   },
   target_audience: {
-    question: 'Who is the intended audience?',
-    remainingQuestion:
-      'Beyond the confirmed audience, which additional audience details must be defined?',
+    question: 'Who will use this?',
+    remainingQuestion: 'What else should we know about the people using it?',
     priority: 'medium',
   },
   scope: {
-    question: 'What pages or other scope items are required?',
-    remainingQuestion:
-      'Beyond the confirmed project description, what additional pages or scope items are required?',
+    question: 'Which pages or work should be included?',
+    remainingQuestion: 'What other pages or work should be included?',
     priority: 'high',
   },
   functionality: {
-    question: 'What functionality must the solution provide?',
-    remainingQuestion:
-      'Beyond the confirmed functionality, what additional functionality is required?',
+    question: 'What should people be able to do?',
+    remainingQuestion: 'What else should people be able to do?',
     priority: 'high',
   },
   content: {
-    question: 'What content requirements must be defined?',
-    remainingQuestion:
-      'Beyond the confirmed content requirements, what remaining content decisions must be defined?',
+    question: 'What content is needed?',
+    remainingQuestion: 'What other content details need an answer?',
     priority: 'medium',
   },
   design: {
-    question: 'What design direction must be confirmed?',
-    remainingQuestion:
-      'Beyond the confirmed design decisions, what remaining design direction must be confirmed?',
+    question: 'What should it look and feel like?',
+    remainingQuestion: 'What other design details need an answer?',
     priority: 'low',
   },
   technical: {
-    question: 'What technical decisions or constraints must be confirmed?',
-    remainingQuestion:
-      'Beyond the confirmed technical decisions, what remaining technical details must be confirmed?',
+    question: 'Do you have any platform or hosting needs?',
+    remainingQuestion: 'What other platform or hosting details matter?',
     priority: 'medium',
   },
   responsibilities: {
-    question: 'How should project responsibilities be divided?',
-    remainingQuestion:
-      'Beyond the confirmed responsibilities, how should the remaining responsibilities be divided?',
+    question: 'Who will handle each part of the project?',
+    remainingQuestion: 'Who will handle the work that is still unassigned?',
     priority: 'high',
   },
   timeline: {
-    question: 'What delivery date or timeline is required?',
-    remainingQuestion:
-      'Beyond the confirmed timeline, what remaining delivery dates must be defined?',
+    question: 'When do you need it?',
+    remainingQuestion: 'Which other dates matter for delivery?',
     priority: 'high',
   },
   budget: {
-    question: 'What budget or budget range is approved?',
-    remainingQuestion:
-      'Beyond the confirmed budget, what remaining budget constraints must be defined?',
+    question: 'What budget have you set?',
+    remainingQuestion: 'Are there any other budget limits?',
     priority: 'high',
   },
   constraints: {
-    question: 'What project constraints must be confirmed?',
-    remainingQuestion:
-      'Beyond the confirmed constraints, what remaining constraints must be defined?',
+    question: 'Are there any limits we should know?',
+    remainingQuestion: 'Are there any other limits we should know?',
     priority: 'medium',
   },
   success_criteria: {
-    question: 'What acceptance criteria will define successful delivery?',
-    remainingQuestion:
-      'Beyond the confirmed success criteria, what additional acceptance criteria are required?',
+    question: 'How will you decide the finished work is ready?',
+    remainingQuestion: 'What else must be true before you approve the work?',
     priority: 'high',
   },
 } satisfies Record<
@@ -120,6 +111,110 @@ const questionDefinitions = {
     remainingQuestion: string;
     priority: ClarificationPriority;
   }
+>;
+
+const hinglishQuestionDefinitions = {
+  project_overview: {
+    question: 'Aap kya banana chahte hain?',
+    remainingQuestion: 'Project ke baare mein aur kya decide karna hai?',
+    priority: 'low',
+  },
+  objectives: {
+    question: 'Is project se aap kya result chahte hain?',
+    remainingQuestion: 'Project ke aur kaun se results decide karne hain?',
+    priority: 'medium',
+  },
+  target_audience: {
+    question: 'Is project ko kaun use karega?',
+    remainingQuestion: 'Users ke baare mein aur kya decide karna hai?',
+    priority: 'medium',
+  },
+  scope: {
+    question: 'Project mein kaun se pages ya kaam chahiye?',
+    remainingQuestion: 'Project mein aur kaun se pages ya kaam chahiye?',
+    priority: 'high',
+  },
+  functionality: {
+    question: 'Project mein kya-kya kaam karna chahiye?',
+    remainingQuestion: 'Aur kaun se features chahiye?',
+    priority: 'high',
+  },
+  content: {
+    question: 'Project ke liye kaunsa content chahiye?',
+    remainingQuestion: 'Content ke baare mein aur kya decide karna hai?',
+    priority: 'medium',
+  },
+  design: {
+    question: 'Aapko kaisa design chahiye?',
+    remainingQuestion: 'Design ke baare mein aur kya decide karna hai?',
+    priority: 'low',
+  },
+  technical: {
+    question: 'Koi technical zaroorat ya limit hai?',
+    remainingQuestion: 'Aur kaun si technical baat decide karni hai?',
+    priority: 'medium',
+  },
+  responsibilities: {
+    question: 'Project mein kaun kya karega?',
+    remainingQuestion: 'Baaki kaam ki responsibility kiski hogi?',
+    priority: 'high',
+  },
+  timeline: {
+    question: 'Project kab tak chahiye?',
+    remainingQuestion: 'Baaki delivery dates kya hongi?',
+    priority: 'high',
+  },
+  budget: {
+    question: 'Is project ka budget kitna hai?',
+    remainingQuestion: 'Budget ki aur kaun si limit hai?',
+    priority: 'high',
+  },
+  constraints: {
+    question: 'Project ki koi aur limit hai?',
+    remainingQuestion: 'Aur kaun si limits decide karni hain?',
+    priority: 'medium',
+  },
+  success_criteria: {
+    question: 'Kaam complete kab maana jayega?',
+    remainingQuestion: 'Final approval ke liye aur kya check hoga?',
+    priority: 'high',
+  },
+} satisfies Record<
+  RequirementCategory,
+  {
+    question: string;
+    remainingQuestion: string;
+    priority: ClarificationPriority;
+  }
+>;
+
+const whyItMatters = {
+  english: {
+    high: 'This answer can change the work, cost, deadline, or final approval.',
+    medium: 'This answer helps plan the work correctly.',
+    low: 'This answer helps match the final result to your preference.',
+  },
+  hinglish: {
+    high: 'Is answer se kaam, cost, deadline, ya final approval badal sakta hai.',
+    medium: 'Is answer se project ko sahi tarah plan karne mein help milegi.',
+    low: 'Is answer se final result aapki pasand ke kareeb rahega.',
+  },
+} satisfies Record<ContentLanguage, Record<ClarificationPriority, string>>;
+
+const briefSectionLabels = {
+  english: {
+    confirmed: 'Confirmed',
+    unclear: 'Needs an answer',
+    pending: 'Still open',
+  },
+  hinglish: {
+    confirmed: 'Confirm ho chuka hai',
+    unclear: 'Answer chahiye',
+    pending: 'Abhi decide karna hai',
+  },
+} satisfies Record<
+  ContentLanguage,
+  { confirmed: string; unclear: string; pending: string }
 >;
 
 const priorityRank = {
@@ -144,6 +239,7 @@ const createRequirementId = (usedIds: Set<string>): string => {
 const ensureEssentialDecisions = (
   requirements: readonly Requirement[],
   exclusionRequirementIds: ReadonlySet<string>,
+  language: ContentLanguage,
 ): Requirement[] => {
   const result = [...requirements];
   const usedIds = new Set(result.map(({ id }) => id));
@@ -163,7 +259,7 @@ const ensureEssentialDecisions = (
       requirementSchema.parse({
         id: createRequirementId(usedIds),
         category,
-        label: requirementCategoryLabels[category],
+        label: requirementCategoryLabelsFor(language)[category],
         status: 'missing',
         value: TO_BE_CONFIRMED,
       }),
@@ -176,6 +272,7 @@ const ensureEssentialDecisions = (
 const buildBriefField = (
   requirements: readonly Requirement[],
   categories: ReadonlySet<RequirementCategory>,
+  language: ContentLanguage,
 ): BriefField => {
   const candidates = requirements.filter(({ category }) =>
     categories.has(category),
@@ -223,20 +320,21 @@ const buildBriefField = (
   }
 
   const sections: string[] = [];
+  const labels = briefSectionLabels[language];
 
   if (confirmedValues.length > 0) {
     sections.push(
-      `Confirmed:\n${confirmedValues.map((value) => `- ${value}`).join('\n')}`,
+      `${labels.confirmed}:\n${confirmedValues.map((value) => `- ${value}`).join('\n')}`,
     );
   }
 
   if (unclearValues.length > 0) {
     sections.push(
-      `Needs clarification:\n${unclearValues.map((value) => `- ${value}`).join('\n')}`,
+      `${labels.unclear}:\n${unclearValues.map((value) => `- ${value}`).join('\n')}`,
     );
   }
 
-  sections.push(`Pending: ${TO_BE_CONFIRMED}`);
+  sections.push(`${labels.pending}: ${TO_BE_CONFIRMED}`);
 
   return briefFieldSchema.parse({
     status: 'unclear',
@@ -247,6 +345,7 @@ const buildBriefField = (
 const createBrief = (
   requirements: readonly Requirement[],
   exclusionRequirementIds: ReadonlySet<string>,
+  language: ContentLanguage,
 ) => {
   const positiveRequirements = requirements.filter(
     ({ id }) => !exclusionRequirementIds.has(id),
@@ -264,11 +363,17 @@ const createBrief = (
     summary: buildBriefField(
       positiveRequirements,
       categories('project_overview'),
+      language,
     ),
-    objectives: buildBriefField(positiveRequirements, categories('objectives')),
+    objectives: buildBriefField(
+      positiveRequirements,
+      categories('objectives'),
+      language,
+    ),
     targetAudience: buildBriefField(
       positiveRequirements,
       categories('target_audience'),
+      language,
     ),
     // A confirmed project overview is a safe category-level fallback for
     // scope presentation when the extractor kept an implementation request
@@ -276,30 +381,52 @@ const createBrief = (
     scope: buildBriefField(
       positiveRequirements,
       categories('scope', 'project_overview'),
+      language,
     ),
     exclusions: buildBriefField(
       exclusions,
       new Set(requirementCategorySchema.options),
+      language,
     ),
     functionality: buildBriefField(
       positiveRequirements,
       categories('functionality'),
+      language,
     ),
-    design: buildBriefField(positiveRequirements, categories('design')),
-    content: buildBriefField(positiveRequirements, categories('content')),
+    design: buildBriefField(
+      positiveRequirements,
+      categories('design'),
+      language,
+    ),
+    content: buildBriefField(
+      positiveRequirements,
+      categories('content'),
+      language,
+    ),
     responsibilities: buildBriefField(
       positiveRequirements,
       categories('responsibilities'),
+      language,
     ),
     constraints: buildBriefField(
       positiveRequirements,
       categories('constraints', 'technical'),
+      language,
     ),
-    timeline: buildBriefField(positiveRequirements, categories('timeline')),
-    budget: buildBriefField(positiveRequirements, categories('budget')),
+    timeline: buildBriefField(
+      positiveRequirements,
+      categories('timeline'),
+      language,
+    ),
+    budget: buildBriefField(
+      positiveRequirements,
+      categories('budget'),
+      language,
+    ),
     successCriteria: buildBriefField(
       positiveRequirements,
       categories('success_criteria'),
+      language,
     ),
   });
 };
@@ -324,103 +451,123 @@ const createDeliverables = (
       }),
     );
 
-const createClarificationQuestions = (requirements: readonly Requirement[]) => {
-  const requirementIdsByCategory = new Map<RequirementCategory, string[]>();
+type PendingQuestion = SuggestedClarificationQuestion & {
+  requirementIds: string[];
+};
+
+const createClarificationQuestions = (
+  requirements: readonly Requirement[],
+  language: ContentLanguage,
+  suggestions?: ReadonlyMap<string, SuggestedClarificationQuestion>,
+) => {
+  const definitions =
+    language === 'hinglish' ? hinglishQuestionDefinitions : questionDefinitions;
+  const pendingQuestions: PendingQuestion[] = [];
+  const fallbackIdsByCategory = new Map<RequirementCategory, string[]>();
 
   for (const requirement of requirements) {
     if (requirement.status === 'confirmed') {
       continue;
     }
 
-    const requirementIds =
-      requirementIdsByCategory.get(requirement.category) ?? [];
-    requirementIds.push(requirement.id);
-    requirementIdsByCategory.set(requirement.category, requirementIds);
-  }
-
-  const pendingQuestions = requirementCategorySchema.options
-    .flatMap((category) => {
-      const requirementIds = requirementIdsByCategory.get(category);
-
-      if (requirementIds === undefined) {
-        return [];
-      }
-
-      const hasConfirmedInformation = requirements.some(
-        (requirement) =>
-          requirement.status === 'confirmed' &&
-          (requirement.category === category ||
-            (category === 'scope' &&
-              requirement.category === 'project_overview')),
-      );
-      const definition = questionDefinitions[category];
-
-      return [
-        {
-          question: hasConfirmedInformation
-            ? definition.remainingQuestion
-            : definition.question,
-          priority: definition.priority,
-          category,
-          requirementIds,
-        },
-      ];
-    })
-    .sort(
-      (left, right) =>
-        priorityRank[left.priority] - priorityRank[right.priority],
-    );
-  const questionsByText = new Map<
-    string,
-    { priority: ClarificationPriority; requirementIds: string[] }
-  >();
-
-  for (const { question, priority, requirementIds } of pendingQuestions) {
-    const existingQuestion = questionsByText.get(question);
-
-    if (existingQuestion === undefined) {
-      questionsByText.set(question, { priority, requirementIds });
+    const suggestion = suggestions?.get(requirement.id);
+    if (suggestion !== undefined) {
+      pendingQuestions.push({
+        ...suggestion,
+        requirementIds: [requirement.id],
+      });
       continue;
     }
 
-    questionsByText.set(question, {
+    const ids = fallbackIdsByCategory.get(requirement.category) ?? [];
+    ids.push(requirement.id);
+    fallbackIdsByCategory.set(requirement.category, ids);
+  }
+
+  for (const [category, requirementIds] of fallbackIdsByCategory) {
+    const hasConfirmedInformation = requirements.some(
+      (requirement) =>
+        requirement.status === 'confirmed' &&
+        (requirement.category === category ||
+          (category === 'scope' &&
+            requirement.category === 'project_overview')),
+    );
+    const definition = definitions[category];
+
+    pendingQuestions.push({
+      question: hasConfirmedInformation
+        ? definition.remainingQuestion
+        : definition.question,
+      whyItMatters: whyItMatters[language][definition.priority],
+      suggestedAnswers: [],
+      priority: definition.priority,
+      requirementIds,
+    });
+  }
+
+  pendingQuestions.sort(
+    (left, right) => priorityRank[left.priority] - priorityRank[right.priority],
+  );
+
+  const questionsByText = new Map<string, PendingQuestion>();
+  for (const pendingQuestion of pendingQuestions) {
+    const key = pendingQuestion.question.trim().toLocaleLowerCase('en-IN');
+    const existing = questionsByText.get(key);
+
+    if (existing === undefined) {
+      questionsByText.set(key, pendingQuestion);
+      continue;
+    }
+
+    questionsByText.set(key, {
+      ...existing,
       priority:
-        priorityRank[priority] < priorityRank[existingQuestion.priority]
-          ? priority
-          : existingQuestion.priority,
+        priorityRank[pendingQuestion.priority] < priorityRank[existing.priority]
+          ? pendingQuestion.priority
+          : existing.priority,
       requirementIds: [
-        ...new Set([...existingQuestion.requirementIds, ...requirementIds]),
+        ...new Set([
+          ...existing.requirementIds,
+          ...pendingQuestion.requirementIds,
+        ]),
       ],
     });
   }
 
-  return [...questionsByText].map(
-    ([question, { priority, requirementIds }], index) =>
-      clarificationQuestionSchema.parse({
-        id: `question-${index + 1}`,
-        question,
-        priority,
-        requirementIds,
-      }),
+  return [...questionsByText.values()].map((question, index) =>
+    clarificationQuestionSchema.parse({
+      id: `question-${index + 1}`,
+      ...question,
+    }),
   );
 };
 
-export const buildStructuredBrief = ({
-  originalRequest,
-  requirements: validatedRequirements,
-  exclusionRequirementIds,
-}: EvidenceValidationResult): AnalyzeResponse => {
+export const buildStructuredBrief = (
+  {
+    originalRequest,
+    requirements: validatedRequirements,
+    exclusionRequirementIds,
+    clarificationSuggestions,
+  }: EvidenceValidationResult,
+  language: ContentLanguage = 'english',
+): AnalyzeResponse => {
   const exclusionIds = new Set(exclusionRequirementIds);
   const requirements = ensureEssentialDecisions(
     validatedRequirements,
     exclusionIds,
+    language,
   );
 
   return {
+    language,
     originalRequest,
-    brief: createBrief(requirements, exclusionIds),
+    brief: createBrief(requirements, exclusionIds, language),
     requirements,
     deliverables: createDeliverables(requirements, exclusionIds),
-    clarificationQuestions: createClarificationQuestions(requirements),
+    clarificationQuestions: createClarificationQuestions(
+      requirements,
+      language,
+      clarificationSuggestions,
+    ),
   };
 };

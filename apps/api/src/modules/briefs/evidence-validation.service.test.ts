@@ -128,6 +128,8 @@ describe('validateRequirementEvidence', () => {
       sourceQuotations: [quotation],
       suggestedClarificationQuestion: {
         question: 'What is the required launch date?',
+        whyItMatters: 'The date affects delivery planning.',
+        suggestedAnswers: [],
         priority: 'high',
       },
     };
@@ -151,6 +153,8 @@ describe('validateRequirementEvidence', () => {
       sourceQuotations: [],
       suggestedClarificationQuestion: {
         question: 'Who will provide the approved content?',
+        whyItMatters: 'This answer assigns the work.',
+        suggestedAnswers: [],
         priority: 'high',
       },
     };

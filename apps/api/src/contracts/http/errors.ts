@@ -5,6 +5,8 @@ import { nonWhitespaceStringSchema } from './common.js';
 export const apiErrorCodeSchema = z.enum([
   'VALIDATION_ERROR',
   'BAD_REQUEST',
+  'RATE_LIMITED',
+  'ORIGIN_NOT_ALLOWED',
   'NOT_FOUND',
   'INTERNAL_SERVER_ERROR',
 ]);

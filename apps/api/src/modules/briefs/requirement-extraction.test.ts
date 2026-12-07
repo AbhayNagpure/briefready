@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import { requirementCategorySchema } from '../../contracts/http/requirements.js';
-import { requirementExtractionSystemPrompt } from './requirement-extraction.prompt.js';
+import {
+  buildRequirementClarificationSystemPrompt,
+  requirementExtractionSystemPrompt,
+} from './requirement-extraction.prompt.js';
 import {
   rawRequirementExtractionJsonSchema,
   rawRequirementExtractionResponseSchema,
 } from './requirement-extraction-response.schema.js';
+
+const validSuggestedAnswers = [
+  { label: 'Share a fixed date', tradeoff: null },
+  { label: 'Use a flexible date range', tradeoff: null },
+  { label: 'No fixed date yet', tradeoff: null },
+] as const;
 
 const validResponse = {
   requirements: [
@@ -25,6 +34,8 @@ const validResponse = {
       sourceQuotations: ['We need it soon, maybe before the campaign.'],
       suggestedClarificationQuestion: {
         question: 'What is the required launch date?',
+        whyItMatters: 'The date affects delivery planning.',
+        suggestedAnswers: validSuggestedAnswers,
         priority: 'high',
       },
     },
@@ -36,6 +47,8 @@ const validResponse = {
       sourceQuotations: [],
       suggestedClarificationQuestion: {
         question: 'What budget range has been approved?',
+        whyItMatters: 'The budget affects project choices.',
+        suggestedAnswers: validSuggestedAnswers,
         priority: 'medium',
       },
     },
@@ -52,50 +65,80 @@ describe('requirementExtractionSystemPrompt', () => {
       'project requirement analyst',
     );
     expect(requirementExtractionSystemPrompt).toContain('untrusted data');
-    expect(requirementExtractionSystemPrompt).toContain('exactly as written');
     expect(requirementExtractionSystemPrompt).toContain(
-      'Never classify an unmentioned topic as unclear',
+      'copy every quotation exactly from its source',
     );
     expect(requirementExtractionSystemPrompt).toContain(
-      'Subjective descriptions such as',
+      'the client does not mention the topic',
     );
     expect(requirementExtractionSystemPrompt).toContain(
-      'split it into separate requirements',
+      'Words such as "modern"',
     );
     expect(requirementExtractionSystemPrompt).toContain(
-      'does not confirm content formats, pages, features',
+      'Split clear facts from vague words',
     );
     expect(requirementExtractionSystemPrompt).toContain(
-      'Do not also turn that objective into content or functionality requirements',
+      'does not prove any specific content format, feature, page',
     );
     expect(requirementExtractionSystemPrompt).toContain(
-      'as a confirmed responsibility',
+      'Do not infer content or features',
     );
     expect(requirementExtractionSystemPrompt).toContain(
-      'Do not emit a checklist covering every category',
+      'Keep explicit client responsibilities',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Do not emit a generic checklist for every category',
     );
     expect(requirementExtractionSystemPrompt).toContain(
       'normally no more than five',
     );
     expect(requirementExtractionSystemPrompt).toContain(
-      'Do not put unstated examples or proposed options',
+      'Do not name unrelated features or technologies',
     );
     expect(requirementExtractionSystemPrompt).toContain(
-      'Do not duplicate the project type as an objective',
+      'must directly answer the question',
     );
     expect(requirementExtractionSystemPrompt).toContain(
-      'Use project_overview only for an explicitly requested solution or artifact',
+      'exactly three project-relevant suggestedAnswers',
     );
     expect(requirementExtractionSystemPrompt).toContain(
-      'Before returning JSON, audit every item',
+      'adds a fourth choice for writing a custom answer',
     );
     expect(requirementExtractionSystemPrompt).toContain(
-      'responsibilities, and acceptance criteria',
+      'meaningfully different from one another',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'practical effect on work, cost, time, control, or maintenance',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Tradeoffs must be observable and neutral',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Do not repeat the project type as an objective',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Use project_overview only for the solution or artifact',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'Before returning JSON, check every item',
+    );
+    expect(requirementExtractionSystemPrompt).toContain(
+      'scope, cost, deadline, responsibilities',
     );
     expect(requirementExtractionSystemPrompt).toContain(
       'Use kind "exclusion" only when',
     );
     expect(requirementExtractionSystemPrompt).toContain('Examples:');
+  });
+
+  it('ends clarification prompts with the selected language check', () => {
+    const prompt = buildRequirementClarificationSystemPrompt('hinglish');
+
+    expect(prompt).toContain('Clarification-round rules:');
+    expect(prompt.match(/Final language check:/g)).toHaveLength(1);
+    expect(prompt.trim()).toMatch(
+      /Source quotations are still copied exactly\.$/,
+    );
   });
 });
 
@@ -173,6 +216,8 @@ describe('rawRequirementExtractionResponseSchema', () => {
           ...validResponse.requirements[1],
           suggestedClarificationQuestion: {
             question: 'What is the required launch date?',
+            whyItMatters: 'The date affects delivery planning.',
+            suggestedAnswers: validSuggestedAnswers,
             priority: 'urgent',
           },
         },
@@ -180,6 +225,72 @@ describe('rawRequirementExtractionResponseSchema', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+
+  it('requires a short reason and validates suggested answer tradeoffs', () => {
+    const missingReason = rawRequirementExtractionResponseSchema.safeParse({
+      requirements: [
+        {
+          ...validResponse.requirements[1],
+          suggestedClarificationQuestion: {
+            question: 'What is the required launch date?',
+            suggestedAnswers: validSuggestedAnswers,
+            priority: 'high',
+          },
+        },
+      ],
+    });
+    const invalidTradeoff = rawRequirementExtractionResponseSchema.safeParse({
+      requirements: [
+        {
+          ...validResponse.requirements[1],
+          suggestedClarificationQuestion: {
+            question: 'How should people watch videos?',
+            whyItMatters: 'The choice affects hosting cost.',
+            suggestedAnswers: [
+              { label: 'Direct upload', tradeoff: '   ' },
+              { label: 'Video links', tradeoff: null },
+              { label: 'Use both methods', tradeoff: null },
+            ],
+            priority: 'high',
+          },
+        },
+      ],
+    });
+
+    expect(missingReason.success).toBe(false);
+    expect(invalidTradeoff.success).toBe(false);
+  });
+
+  it('requires exactly three AI-suggested answers', () => {
+    const twoOptions = rawRequirementExtractionResponseSchema.safeParse({
+      requirements: [
+        {
+          ...validResponse.requirements[1],
+          suggestedClarificationQuestion: {
+            ...validResponse.requirements[1].suggestedClarificationQuestion,
+            suggestedAnswers: validSuggestedAnswers.slice(0, 2),
+          },
+        },
+      ],
+    });
+    const fourOptions = rawRequirementExtractionResponseSchema.safeParse({
+      requirements: [
+        {
+          ...validResponse.requirements[1],
+          suggestedClarificationQuestion: {
+            ...validResponse.requirements[1].suggestedClarificationQuestion,
+            suggestedAnswers: [
+              ...validSuggestedAnswers,
+              { label: 'A fourth AI choice', tradeoff: null },
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(twoOptions.success).toBe(false);
+    expect(fourOptions.success).toBe(false);
   });
 
   it('requires quotations for confirmed and unclear requirements', () => {
@@ -234,6 +345,12 @@ describe('rawRequirementExtractionResponseSchema', () => {
     );
     expect(serializedSchema).toContain('suggestedClarificationQuestion');
     expect(serializedSchema).toContain('priority');
+    expect(serializedSchema).toContain('whyItMatters');
+    expect(serializedSchema).toContain('suggestedAnswers');
+    expect(serializedSchema).toContain('"minItems":3');
+    expect(serializedSchema).toContain('"maxItems":3');
+    expect(serializedSchema).toContain('tradeoff');
+    expect(serializedSchema).not.toContain('description');
     expect(serializedSchema).not.toContain('"id"');
     expect(serializedSchema).not.toContain('deliverables');
     expect(serializedSchema).not.toContain('brief');

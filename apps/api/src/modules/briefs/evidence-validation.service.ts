@@ -1,11 +1,17 @@
-import { TO_BE_CONFIRMED } from '../../contracts/http/common.js';
+import {
+  TO_BE_CONFIRMED,
+  type ContentLanguage,
+} from '../../contracts/http/common.js';
 import {
   requirementSchema,
   type Evidence,
   type Requirement,
   type RequirementCategory,
 } from '../../contracts/http/requirements.js';
-import type { RawExtractedRequirement } from './requirement-extraction-response.schema.js';
+import type {
+  RawExtractedRequirement,
+  SuggestedClarificationQuestion,
+} from './requirement-extraction-response.schema.js';
 
 export const requirementCategoryLabels = {
   project_overview: 'Project overview',
@@ -23,10 +29,35 @@ export const requirementCategoryLabels = {
   success_criteria: 'Success criteria',
 } satisfies Record<RequirementCategory, string>;
 
+const hinglishRequirementCategoryLabels = {
+  project_overview: 'Project ka overview',
+  objectives: 'Project ka goal',
+  target_audience: 'Website kaun use karega',
+  scope: 'Project mein kya hoga',
+  functionality: 'Zaroori features',
+  content: 'Content ki zaroorat',
+  design: 'Design ki zaroorat',
+  technical: 'Technical zaroorat',
+  responsibilities: 'Kaun kya karega',
+  timeline: 'Project ki deadline',
+  budget: 'Project ka budget',
+  constraints: 'Project ki limits',
+  success_criteria: 'Kaam complete kab maana jayega',
+} satisfies Record<RequirementCategory, string>;
+
+export const requirementCategoryLabelsFor = (language: ContentLanguage) =>
+  language === 'hinglish'
+    ? hinglishRequirementCategoryLabels
+    : requirementCategoryLabels;
+
 export type EvidenceValidationResult = {
   originalRequest: string;
   requirements: Requirement[];
   exclusionRequirementIds: string[];
+  clarificationSuggestions?: ReadonlyMap<
+    string,
+    SuggestedClarificationQuestion
+  >;
 };
 
 export type ClientAnswerEvidenceSource = {
@@ -122,11 +153,12 @@ const locateEvidence = (
 const createMissingRequirement = (
   id: string,
   category: RequirementCategory,
+  language: ContentLanguage,
 ): Requirement =>
   requirementSchema.parse({
     id,
     category,
-    label: requirementCategoryLabels[category],
+    label: requirementCategoryLabelsFor(language)[category],
     status: 'missing',
     value: TO_BE_CONFIRMED,
   });
@@ -136,9 +168,10 @@ const validateRequirement = (
   requirement: RawExtractedRequirement,
   id: string,
   clientAnswers: readonly ClientAnswerEvidenceSource[],
+  language: ContentLanguage,
 ): Requirement => {
   if (requirement.status === 'missing') {
-    return createMissingRequirement(id, requirement.category);
+    return createMissingRequirement(id, requirement.category, language);
   }
 
   const matchingEvidence = requirement.sourceQuotations.flatMap((quotation) => {
@@ -147,7 +180,7 @@ const validateRequirement = (
   });
 
   if (matchingEvidence.length === 0) {
-    return createMissingRequirement(id, requirement.category);
+    return createMissingRequirement(id, requirement.category, language);
   }
 
   const everyQuotationMatches =
@@ -163,7 +196,7 @@ const validateRequirement = (
   return requirementSchema.parse({
     id,
     category: requirement.category,
-    label: requirementCategoryLabels[requirement.category],
+    label: requirementCategoryLabelsFor(language)[requirement.category],
     status,
     value: requirement.statement,
     evidence: matchingEvidence,
@@ -174,9 +207,14 @@ export const validateRequirementEvidence = (
   originalRequest: string,
   extractedRequirements: readonly RawExtractedRequirement[],
   clientAnswers: readonly ClientAnswerEvidenceSource[] = [],
+  language: ContentLanguage = 'english',
 ): EvidenceValidationResult => {
   const requirements: Requirement[] = [];
   const exclusionRequirementIds: string[] = [];
+  const clarificationSuggestions = new Map<
+    string,
+    SuggestedClarificationQuestion
+  >();
 
   for (const extractedRequirement of consolidateExactDuplicates(
     extractedRequirements,
@@ -187,9 +225,21 @@ export const validateRequirementEvidence = (
       extractedRequirement,
       id,
       clientAnswers,
+      language,
     );
 
     requirements.push(requirement);
+
+    if (
+      extractedRequirement.suggestedClarificationQuestion !== null &&
+      (extractedRequirement.status === 'missing' ||
+        requirement.status !== 'missing')
+    ) {
+      clarificationSuggestions.set(
+        id,
+        extractedRequirement.suggestedClarificationQuestion,
+      );
+    }
 
     // The kind is extracted metadata. Downstream code must still treat the
     // requirement status and evidence as authoritative eligibility gates.
@@ -205,5 +255,6 @@ export const validateRequirementEvidence = (
     originalRequest,
     requirements,
     exclusionRequirementIds,
+    clarificationSuggestions,
   };
 };

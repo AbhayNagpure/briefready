@@ -5,6 +5,7 @@ import {
   deliverableSchema,
   projectBriefSchema,
 } from './brief.js';
+import { contentLanguageSchema } from './common.js';
 import { requirementSchema } from './requirements.js';
 
 export const MAX_REQUEST_LENGTH = 8_000;
@@ -19,11 +20,13 @@ export const clientRequestSchema = z
 export const analyzeRequestSchema = z
   .object({
     request: clientRequestSchema,
+    language: contentLanguageSchema.default('english'),
   })
   .strict();
 
 export const analyzeResponseSchema = z
   .object({
+    language: contentLanguageSchema,
     originalRequest: clientRequestSchema,
     brief: projectBriefSchema,
     requirements: z.array(requirementSchema),

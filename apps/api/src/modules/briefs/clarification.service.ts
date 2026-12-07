@@ -4,7 +4,10 @@ import {
   type ClarifyResponse,
   type ClientAnswerRecord,
 } from '../../contracts/http/clarify.js';
-import { TO_BE_CONFIRMED } from '../../contracts/http/common.js';
+import {
+  TO_BE_CONFIRMED,
+  type ContentLanguage,
+} from '../../contracts/http/common.js';
 import {
   requirementSchema,
   type Evidence,
@@ -12,7 +15,7 @@ import {
 } from '../../contracts/http/requirements.js';
 import { buildStructuredBrief } from './brief-builder.service.js';
 import {
-  requirementCategoryLabels,
+  requirementCategoryLabelsFor,
   validateRequirementEvidence,
   type EvidenceValidationResult,
 } from './evidence-validation.service.js';
@@ -40,6 +43,7 @@ const revalidatePreviousRequirement = (
   requirement: Requirement,
   originalRequest: string,
   answersById: ReadonlyMap<string, string>,
+  language: ContentLanguage,
 ): Requirement => {
   if (requirement.status === 'missing') {
     return requirement;
@@ -53,7 +57,7 @@ const revalidatePreviousRequirement = (
     return requirementSchema.parse({
       id: requirement.id,
       category: requirement.category,
-      label: requirementCategoryLabels[requirement.category],
+      label: requirementCategoryLabelsFor(language)[requirement.category],
       status: 'missing',
       value: TO_BE_CONFIRMED,
     });
@@ -293,16 +297,19 @@ export const clarifyBrief = async (
         requirement,
         request.originalRequest,
         answersById,
+        request.language,
       ),
   );
   const extracted = await extractRequirements(
     request.originalRequest,
     newAnswerRecords.map(({ question, answer }) => ({ question, answer })),
+    request.language,
   );
   const newlyValidated = validateRequirementEvidence(
     request.originalRequest,
     extracted,
     answerHistory,
+    request.language,
   );
   const answeredQuestionIds = new Set(
     answered.map(({ questionId }) => questionId),
@@ -317,6 +324,47 @@ export const clarifyBrief = async (
     newlyValidated,
     targetedRequirementIds,
   );
+
+  const clarificationSuggestions = new Map(
+    request.previousAnalysis.clarificationQuestions.flatMap((question) =>
+      question.requirementIds.map(
+        (requirementId) =>
+          [
+            requirementId,
+            {
+              question: question.question,
+              whyItMatters: question.whyItMatters,
+              suggestedAnswers: question.suggestedAnswers,
+              priority: question.priority,
+            },
+          ] as const,
+      ),
+    ),
+  );
+
+  for (const requirement of combined.requirements) {
+    if (requirement.status === 'confirmed') {
+      clarificationSuggestions.delete(requirement.id);
+      continue;
+    }
+
+    const matchingNewRequirement = newlyValidated.requirements.find(
+      (candidate) =>
+        candidate.category === requirement.category &&
+        candidate.value === requirement.value,
+    );
+    const newSuggestion =
+      matchingNewRequirement === undefined
+        ? undefined
+        : newlyValidated.clarificationSuggestions?.get(
+            matchingNewRequirement.id,
+          );
+
+    if (newSuggestion !== undefined) {
+      clarificationSuggestions.set(requirement.id, newSuggestion);
+    }
+  }
+  combined.clarificationSuggestions = clarificationSuggestions;
   const previousExclusionsValue =
     request.previousAnalysis.brief.exclusions.value;
 
@@ -329,7 +377,7 @@ export const clarifyBrief = async (
     }
   }
 
-  const analysis = buildStructuredBrief(combined);
+  const analysis = buildStructuredBrief(combined, request.language);
 
   return clarifyResponseSchema.parse({ analysis, answerHistory });
 };
