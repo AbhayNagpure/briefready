@@ -1,6 +1,6 @@
 # BriefReady
 
-BriefReady is an AI-powered client requirement clarification tool being built for CodeAstra India 2026. The current workflow turns a client request into an evidence-linked brief, deliverables checklist and clarification questions.
+BriefReady turns a client request into a clear project brief, work checklist and follow-up questions. It is being built for CodeAstra India 2026.
 
 ## Prerequisites
 
@@ -32,6 +32,31 @@ The web app uses the local API proxy by default. Set `VITE_API_PROXY_TARGET` in
 the root `.env` to change its development target, or set
 `VITE_API_BASE_URL` when the browser should call a separately hosted API.
 
+## Configuration
+
+All local variables belong in the single `.env` file at the repository root.
+Do not create an environment file inside `apps/api` or `apps/web`, and never
+commit API keys.
+
+| Variable                   | Purpose                                  | Local default              |
+| -------------------------- | ---------------------------------------- | -------------------------- |
+| `NODE_ENV`                 | Server runtime mode                      | `development`              |
+| `PORT`                     | API listening port                       | `3000`                     |
+| `GROQ_API_KEY`             | Server-only Groq credential              | Required for AI requests   |
+| `GROQ_MODEL`               | Groq model                               | `openai/gpt-oss-120b`      |
+| `CORS_ALLOWED_ORIGINS`     | Comma-separated, exact frontend origins  | `http://localhost:5173`    |
+| `TRUST_PROXY_HOPS`         | Number of trusted reverse-proxy hops     | `0`                        |
+| `REQUEST_BODY_LIMIT_BYTES` | Maximum JSON request size                | `524288`                   |
+| `RATE_LIMIT_WINDOW_MS`     | Analyze and clarify quota window         | `900000`                   |
+| `ANALYZE_RATE_LIMIT_MAX`   | Analysis requests per IP and window      | `10`                       |
+| `CLARIFY_RATE_LIMIT_MAX`   | Clarification requests per IP and window | `20`                       |
+| `VITE_API_BASE_URL`        | Public API URL embedded in the web build | Empty; use the local proxy |
+| `VITE_API_PROXY_TARGET`    | Development proxy target                 | `http://localhost:3000`    |
+
+`CORS_ALLOWED_ORIGINS` is required when `NODE_ENV=production`. Each entry must
+be an exact `http` or `https` origin, without a path. Keep
+`TRUST_PROXY_HOPS=0` unless the deployment's proxy path is known.
+
 To optionally verify the Groq connection with synthetic input, configure `GROQ_API_KEY` and run:
 
 ```bash
@@ -49,3 +74,38 @@ npm run lint
 npm run format:check
 npm run typecheck
 ```
+
+## Production deployment
+
+Build and start the compiled API locally:
+
+```bash
+npm run build -w @briefready/api
+npm start -w @briefready/api
+```
+
+For a Render web service, use the repository root with:
+
+- Build command: `npm ci --include=dev && npm run build -w @briefready/api`
+- Start command: `npm start -w @briefready/api`
+- Health check path: `/api/health`
+
+Render supplies `PORT` and `NODE_ENV=production`. Add `GROQ_API_KEY` as a
+secret, set `CORS_ALLOWED_ORIGINS` to the final Vercel frontend origin, and set
+`TRUST_PROXY_HOPS=1` for the direct Render proxy-to-service setup. If the
+service is later placed behind another proxy, update the hop count to match the
+verified path. Keep the model, body limit and rate-limit variables explicit if
+production values should differ from the defaults.
+
+For the Vercel frontend project, keep the project root at the repository root
+so the web build can use the shared API contracts. Configure:
+
+- Framework preset: Vite
+- Install command: `npm ci`
+- Build command: `npm run build -w @briefready/web`
+- Output directory: `apps/web/dist`
+- Environment variable: `VITE_API_BASE_URL=https://your-api.onrender.com`
+
+After both services are available, replace the placeholder URLs with their
+final HTTPS origins and rebuild the frontend. Provider keys and model settings
+must exist only on Render, never in a `VITE_` variable.
