@@ -1,4 +1,11 @@
-import { AlertCircle, ArrowLeft, ArrowRight, LoaderCircle } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  LoaderCircle,
+  PencilLine,
+} from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '../../../components/ui/Button';
@@ -8,34 +15,43 @@ import {
   type ClarificationAnswer,
   type ClarificationQuestion,
 } from '../../../lib/briefs-api';
+import { uiCopy, type ContentLanguage } from '../../../lib/language';
 
 type ClarificationFlowProps = {
   error: string | null;
   isSubmitting: boolean;
+  language: ContentLanguage;
   onClose: () => void;
   onSubmit: (answers: ClarificationAnswer[]) => Promise<boolean>;
   questions: ClarificationQuestion[];
 };
 
-const priorityLabels = {
-  high: 'High impact',
-  medium: 'Medium impact',
-  low: 'Low impact',
-} as const;
+type AnswerMode = 'custom' | 'suggested';
 
 export function ClarificationFlow({
   error,
   isSubmitting,
+  language,
   onClose,
   onSubmit,
   questions,
 }: ClarificationFlowProps) {
+  const copy = uiCopy[language].clarification;
+  const priorityLabels = {
+    high: copy.high,
+    medium: copy.medium,
+    low: copy.low,
+  } as const;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answerText, setAnswerText] = useState('');
   const [responses, setResponses] = useState<
     Record<string, ClarificationAnswer>
   >({});
+  const [answerModes, setAnswerModes] = useState<Record<string, AnswerMode>>(
+    {},
+  );
   const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
+  const [customDrafts, setCustomDrafts] = useState<Record<string, string>>({});
   const [isReviewing, setIsReviewing] = useState(false);
   const [returnToReview, setReturnToReview] = useState(false);
   const currentQuestion = questions[currentIndex];
@@ -43,6 +59,9 @@ export function ClarificationFlow({
   if (currentQuestion === undefined) {
     return null;
   }
+
+  const isCustomAnswer = answerModes[currentQuestion.id] === 'custom';
+  const suggestedAnswers = currentQuestion.suggestedAnswers.slice(0, 3);
 
   const moveForward = (response: ClarificationAnswer) => {
     setResponses((current) => ({
@@ -87,14 +106,18 @@ export function ClarificationFlow({
 
   if (isReviewing) {
     return (
-      <section aria-labelledby="clarification-review-heading">
+      <section
+        key="review"
+        className="clarification-content"
+        aria-labelledby="clarification-review-heading"
+      >
         <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
           <div>
             <h3
               id="clarification-review-heading"
               className="text-base font-medium"
             >
-              Review answers
+              {copy.review}
             </h3>
           </div>
           <button
@@ -103,7 +126,7 @@ export function ClarificationFlow({
             disabled={isSubmitting}
             onClick={onClose}
           >
-            Close
+            {copy.close}
           </button>
         </div>
 
@@ -120,15 +143,16 @@ export function ClarificationFlow({
                     <p className="mt-1 whitespace-pre-wrap text-sm font-medium leading-6">
                       {response?.status === 'answered'
                         ? response.answer
-                        : 'Skipped — this decision will remain unresolved.'}
+                        : copy.skipped}
                     </p>
                   </div>
                   <button
                     type="button"
-                    className="shrink-0 text-sm font-medium text-accent underline-offset-4 hover:underline"
+                    className="shrink-0 text-sm font-medium text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={isSubmitting}
                     onClick={() => editResponse(index, true)}
                   >
-                    Change
+                    {copy.change}
                   </button>
                 </div>
               </li>
@@ -156,7 +180,7 @@ export function ClarificationFlow({
             onClick={() => editResponse(questions.length - 1)}
           >
             <ArrowLeft aria-hidden="true" />
-            Back
+            {copy.back}
           </Button>
           <Button
             disabled={
@@ -172,11 +196,11 @@ export function ClarificationFlow({
             {isSubmitting ? (
               <>
                 <LoaderCircle aria-hidden="true" className="animate-spin" />
-                Updating brief
+                {copy.updating}
               </>
             ) : (
               <>
-                Update brief
+                {copy.update}
                 <ArrowRight aria-hidden="true" />
               </>
             )}
@@ -188,11 +212,15 @@ export function ClarificationFlow({
 
   const canAnswer = answerText.trim().length > 0;
   return (
-    <section aria-labelledby="clarification-question-heading">
+    <section
+      key={currentQuestion.id}
+      className="clarification-content"
+      aria-labelledby="clarification-question-heading"
+    >
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-text-muted">
-            Question {currentIndex + 1} of {questions.length} ·{' '}
+            {copy.questionCount(currentIndex + 1, questions.length)} ·{' '}
             {priorityLabels[currentQuestion.priority]}
           </p>
           <h3
@@ -207,14 +235,14 @@ export function ClarificationFlow({
           className="text-sm font-medium text-text-secondary underline-offset-4 hover:text-foreground hover:underline"
           onClick={onClose}
         >
-          Close
+          {copy.close}
         </button>
       </div>
 
       <div
         className="mt-4 h-px overflow-hidden bg-border"
         role="progressbar"
-        aria-label="Clarification progress"
+        aria-label={copy.progress}
         aria-valuemin={1}
         aria-valuemax={questions.length}
         aria-valuenow={currentIndex + 1}
@@ -225,32 +253,126 @@ export function ClarificationFlow({
         />
       </div>
 
-      <label
-        htmlFor="clarification-answer"
-        className="mt-5 block text-sm font-medium"
-      >
-        Answer
-      </label>
-      <Textarea
-        id="clarification-answer"
-        className="mt-2"
-        maxLength={MAX_CLIENT_ANSWER_LENGTH}
-        placeholder="Type the client’s answer"
-        textareaSize="compact"
-        value={answerText}
-        onChange={(event) => {
-          const nextAnswer = event.target.value;
-          setAnswerText(nextAnswer);
-          setAnswerDrafts((current) => ({
-            ...current,
-            [currentQuestion.id]: nextAnswer,
-          }));
-        }}
-      />
-      <p className="mt-2 text-right text-xs tabular-nums text-text-muted">
-        {answerText.length.toLocaleString()} /{' '}
-        {MAX_CLIENT_ANSWER_LENGTH.toLocaleString()}
-      </p>
+      <fieldset className="mt-6">
+        <legend className="sr-only">{copy.choices}</legend>
+        <div className="grid gap-2">
+          {suggestedAnswers.map((option) => {
+            const isSelected = !isCustomAnswer && answerText === option.label;
+
+            return (
+              <button
+                key={option.label}
+                type="button"
+                className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                  isSelected
+                    ? 'border-accent bg-accent-soft'
+                    : 'border-border bg-background hover:border-border-strong hover:bg-surface-subtle'
+                }`}
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setAnswerModes((current) => ({
+                    ...current,
+                    [currentQuestion.id]: 'suggested',
+                  }));
+                  setAnswerText(option.label);
+                  setAnswerDrafts((current) => ({
+                    ...current,
+                    [currentQuestion.id]: option.label,
+                  }));
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border ${
+                    isSelected
+                      ? 'border-accent bg-accent text-on-primary'
+                      : 'border-border-strong text-transparent'
+                  }`}
+                >
+                  <Check className="size-3" strokeWidth={2} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-medium text-foreground">
+                    {option.label}
+                  </span>
+                  {option.tradeoff !== null ? (
+                    <span className="mt-1 block text-xs leading-5 text-text-secondary">
+                      {option.tradeoff}
+                    </span>
+                  ) : null}
+                </span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+              isCustomAnswer
+                ? 'border-accent bg-accent-soft'
+                : 'border-border bg-background hover:border-border-strong hover:bg-surface-subtle'
+            }`}
+            aria-pressed={isCustomAnswer}
+            onClick={() => {
+              const customDraft = customDrafts[currentQuestion.id] ?? '';
+              setAnswerModes((current) => ({
+                ...current,
+                [currentQuestion.id]: 'custom',
+              }));
+              setAnswerText(customDraft);
+              setAnswerDrafts((current) => ({
+                ...current,
+                [currentQuestion.id]: customDraft,
+              }));
+            }}
+          >
+            <span
+              aria-hidden="true"
+              className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${
+                isCustomAnswer
+                  ? 'border-accent bg-accent text-on-primary'
+                  : 'border-border-strong text-text-secondary'
+              }`}
+            >
+              <PencilLine className="size-3" strokeWidth={1.75} />
+            </span>
+            <span className="font-medium text-foreground">
+              {copy.writeOwnAnswer}
+            </span>
+          </button>
+        </div>
+      </fieldset>
+
+      {isCustomAnswer ? (
+        <div className="mt-3">
+          <label htmlFor="clarification-answer" className="sr-only">
+            {copy.answer}
+          </label>
+          <Textarea
+            id="clarification-answer"
+            autoFocus
+            maxLength={MAX_CLIENT_ANSWER_LENGTH}
+            placeholder={copy.answerPlaceholder}
+            textareaSize="compact"
+            value={answerText}
+            onChange={(event) => {
+              const nextAnswer = event.target.value;
+              setAnswerText(nextAnswer);
+              setCustomDrafts((current) => ({
+                ...current,
+                [currentQuestion.id]: nextAnswer,
+              }));
+              setAnswerDrafts((current) => ({
+                ...current,
+                [currentQuestion.id]: nextAnswer,
+              }));
+            }}
+          />
+          <p className="mt-2 text-right text-xs tabular-nums text-text-muted">
+            {answerText.length.toLocaleString()} /{' '}
+            {MAX_CLIENT_ANSWER_LENGTH.toLocaleString()}
+          </p>
+        </div>
+      ) : null}
 
       <div className="mt-6 flex flex-col-reverse justify-between gap-3 sm:flex-row">
         {currentIndex > 0 ? (
@@ -259,7 +381,7 @@ export function ClarificationFlow({
             onClick={() => editResponse(currentIndex - 1)}
           >
             <ArrowLeft aria-hidden="true" />
-            Back
+            {copy.back}
           </Button>
         ) : (
           <span />
@@ -275,7 +397,7 @@ export function ClarificationFlow({
               })
             }
           >
-            Skip
+            {copy.skip}
           </Button>
           <Button
             disabled={!canAnswer}
@@ -289,10 +411,10 @@ export function ClarificationFlow({
             }
           >
             {returnToReview
-              ? 'Save change'
+              ? copy.saveChange
               : currentIndex === questions.length - 1
-                ? 'Review answers'
-                : 'Next'}
+                ? copy.reviewAnswers
+                : copy.next}
             <ArrowRight aria-hidden="true" />
           </Button>
         </div>

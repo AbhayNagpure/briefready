@@ -28,7 +28,7 @@ export function AutoResizeTextarea({
       {...props}
       ref={textareaRef}
       className={`min-h-10 resize-none overflow-hidden ${className}`}
-      style={{ ...style, minHeight: '2.75rem' }}
+      style={{ minHeight: '2.75rem', ...style }}
       textareaSize="compact"
       value={value}
       onInput={(event) => {

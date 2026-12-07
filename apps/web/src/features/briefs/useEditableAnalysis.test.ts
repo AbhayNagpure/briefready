@@ -80,6 +80,8 @@ describe('editable analysis reconciliation', () => {
       {
         id: 'question-2',
         question: 'Edited functionality question?',
+        whyItMatters: 'It changes the work.',
+        suggestedAnswers: [],
         priority: 'medium' as const,
         requirementIds: ['requirement-7'],
       },
@@ -88,6 +90,8 @@ describe('editable analysis reconciliation', () => {
       {
         id: 'question-1',
         question: 'What functionality is required?',
+        whyItMatters: 'It changes the work.',
+        suggestedAnswers: [],
         priority: 'high' as const,
         requirementIds: ['requirement-7'],
       },

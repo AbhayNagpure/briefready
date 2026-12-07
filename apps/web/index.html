@@ -10,18 +10,28 @@
     <script>
       (() => {
         let theme = 'dark';
+        let language = 'english';
 
         try {
           const savedTheme = window.localStorage.getItem('briefready-theme');
           if (savedTheme === 'light' || savedTheme === 'dark') {
             theme = savedTheme;
           }
+          const savedLanguage = window.localStorage.getItem(
+            'briefready-language',
+          );
+          if (savedLanguage === 'english' || savedLanguage === 'hinglish') {
+            language = savedLanguage;
+          }
         } catch {
-          // The default theme remains available when storage is blocked.
+          // Default preferences remain available when storage is blocked.
         }
 
         document.documentElement.dataset.theme = theme;
         document.documentElement.style.colorScheme = theme;
+        document.documentElement.dataset.language = language;
+        document.documentElement.lang =
+          language === 'hinglish' ? 'en-IN' : 'en';
       })();
     </script>
     <title>BriefReady</title>

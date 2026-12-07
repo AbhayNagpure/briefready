@@ -1,0 +1,382 @@
+import { describe, expect, it } from 'vitest';
+
+import type { ProjectBrief } from '../../lib/briefs-api';
+import { TO_BE_CONFIRMED } from '../../lib/briefs-api';
+import {
+  createEditableBriefValues,
+  formatBriefForCopy,
+  formatDeliverablesForCopy,
+  formatQuestionsForCopy,
+  type EditableBriefValues,
+  type EditableDeliverable,
+  type EditableQuestion,
+} from './output-formatters';
+
+const missingField = {
+  status: 'missing',
+  value: TO_BE_CONFIRMED,
+} as const;
+
+const createBrief = (overrides: Partial<ProjectBrief> = {}): ProjectBrief => ({
+  projectName: missingField,
+  summary: missingField,
+  objectives: missingField,
+  targetAudience: missingField,
+  scope: missingField,
+  exclusions: missingField,
+  functionality: missingField,
+  design: missingField,
+  content: missingField,
+  responsibilities: missingField,
+  constraints: missingField,
+  timeline: missingField,
+  budget: missingField,
+  successCriteria: missingField,
+  ...overrides,
+});
+
+const valuesFor = (
+  brief: ProjectBrief,
+  overrides: Partial<EditableBriefValues> = {},
+): EditableBriefValues => ({
+  ...createEditableBriefValues(brief),
+  ...overrides,
+});
+
+const question = (
+  overrides: Partial<EditableQuestion> = {},
+): EditableQuestion => ({
+  id: 'question-1',
+  question: 'When should the project launch?',
+  whyItMatters: 'This affects delivery planning.',
+  suggestedAnswers: [
+    { label: 'Within one month', tradeoff: 'Less time for revisions' },
+    { label: 'Within two months', tradeoff: null },
+  ],
+  priority: 'high',
+  requirementIds: ['requirement-1'],
+  ...overrides,
+});
+
+describe('formatBriefForCopy', () => {
+  it('creates a detailed, shareable brief without internal metadata', () => {
+    const brief = createBrief({
+      projectName: { status: 'confirmed', value: 'Rao Bakery Website' },
+      summary: {
+        status: 'confirmed',
+        value:
+          'Create a website for Rao Bakery.\nCustomers should be able to view products and contact the bakery.',
+      },
+      objectives: {
+        status: 'confirmed',
+        value: 'Help local customers discover and order bakery products.',
+      },
+      targetAudience: {
+        status: 'confirmed',
+        value: 'Local families and event customers.',
+      },
+      scope: {
+        status: 'confirmed',
+        value: '- Home page\n- Product menu\n- Contact page',
+      },
+      functionality: {
+        status: 'confirmed',
+        value: '- Product gallery\n- WhatsApp enquiry button',
+      },
+      design: {
+        status: 'confirmed',
+        value: 'Use warm colours and the existing bakery logo.',
+      },
+      content: {
+        status: 'confirmed',
+        value: 'The client will provide product names, prices, and photos.',
+      },
+      responsibilities: {
+        status: 'confirmed',
+        value:
+          'Client: provide final content.\nFreelancer: design and build the website.',
+      },
+      constraints: {
+        status: 'confirmed',
+        value: 'The website must work well on mobile phones.',
+      },
+      budget: { status: 'confirmed', value: '₹30,000' },
+      timeline: { status: 'confirmed', value: 'Six weeks' },
+      exclusions: {
+        status: 'confirmed',
+        value: 'Online payment and customer accounts are not included.',
+      },
+      successCriteria: {
+        status: 'confirmed',
+        value:
+          'All agreed pages work on mobile and the WhatsApp enquiry opens correctly.',
+      },
+    });
+
+    const output = formatBriefForCopy(brief, valuesFor(brief));
+
+    expect(output).toBe(`Project Brief
+
+1. Project Overview
+Project name: Rao Bakery Website
+
+Summary:
+Create a website for Rao Bakery.
+Customers should be able to view products and contact the bakery.
+
+2. Project Goal
+Help local customers discover and order bakery products.
+
+3. Target Audience
+Local families and event customers.
+
+4. Pages and Scope
+- Home page
+- Product menu
+- Contact page
+
+5. Required Features
+- Product gallery
+- WhatsApp enquiry button
+
+6. Design Preferences
+Use warm colours and the existing bakery logo.
+
+7. Content Requirements
+The client will provide product names, prices, and photos.
+
+8. Responsibilities
+Client: provide final content.
+Freelancer: design and build the website.
+
+9. Technical Requirements
+The website must work well on mobile phones.
+
+10. Budget and Timeline
+Budget: ₹30,000
+
+Deadline: Six weeks
+
+11. Out of Scope
+Online payment and customer accounts are not included.
+
+12. Completion Criteria
+All agreed pages work on mobile and the WhatsApp enquiry opens correctly.`);
+    expect(output).not.toContain('[confirmed]');
+    expect(output).not.toContain('requirement-');
+    expect(output).not.toContain(TO_BE_CONFIRMED);
+  });
+
+  it('keeps confirmed details and consolidates unresolved information', () => {
+    const brief = createBrief({
+      summary: {
+        status: 'confirmed',
+        value: 'Create a portfolio website for video editing work.',
+      },
+      objectives: {
+        status: 'confirmed',
+        value: 'Create a portfolio website for video editing work.',
+      },
+      design: {
+        status: 'unclear',
+        value:
+          'Confirmed:\n- Use the client’s existing logo.\n\nNeeds an answer:\n- The word “modern” is not specific.\n\nStill open: To be confirmed',
+      },
+      budget: { status: 'confirmed', value: '₹15,000' },
+    });
+
+    const output = formatBriefForCopy(brief, valuesFor(brief));
+
+    expect(output).toBe(`Project Brief
+
+1. Project Overview
+Summary: Create a portfolio website for video editing work.
+
+2. Design Preferences
+- Use the client’s existing logo.
+
+3. Budget and Timeline
+Budget: ₹15,000
+
+4. Pending Decisions
+- Project name
+- Who will use it
+- What is included
+- Not included
+- Features
+- Design:
+  - The word “modern” is not specific.
+- Content
+- Who does what
+- Limits
+- Deadline
+- Done when`);
+    expect(output).not.toContain('Project Goal');
+    expect(output.match(/To be confirmed/g)).toBeNull();
+    expect(output.match(/Create a portfolio website/g)).toHaveLength(1);
+  });
+
+  it('uses manual edits even when the original field was unresolved', () => {
+    const brief = createBrief({
+      summary: {
+        status: 'confirmed',
+        value: 'Create a small business website.',
+      },
+      scope: missingField,
+      design: {
+        status: 'unclear',
+        value:
+          'Needs an answer:\n- A simple design.\n\nStill open: To be confirmed',
+      },
+    });
+    const values = valuesFor(brief, {
+      summary:
+        'Create a five-page website.\nKeep the complete client-approved description here.',
+      scope: '- Home\n- About\n- Services\n- Gallery\n- Contact',
+      design: 'Use a clean layout with large product photos.',
+    });
+
+    const output = formatBriefForCopy(brief, values);
+
+    expect(output).toContain(
+      'Create a five-page website.\nKeep the complete client-approved description here.',
+    );
+    expect(output).toContain(
+      '- Home\n- About\n- Services\n- Gallery\n- Contact',
+    );
+    expect(output).toContain('Use a clean layout with large product photos.');
+    expect(output).not.toContain('- What is included');
+    expect(output).not.toContain('- Design');
+  });
+
+  it('uses Hinglish headings without translating user-provided content', () => {
+    const brief = createBrief({
+      summary: {
+        status: 'confirmed',
+        value: 'Build a booking website for Sunrise Clinic.',
+      },
+      functionality: {
+        status: 'confirmed',
+        value: 'Patients can book and cancel appointments.',
+      },
+    });
+    const values = createEditableBriefValues(brief, 'hinglish');
+
+    const output = formatBriefForCopy(brief, values, 'hinglish');
+
+    expect(output).toContain('1. Project ka Overview');
+    expect(output).toContain('2. Zaroori Features');
+    expect(output).toContain('3. Baaki Decisions');
+    expect(output).toContain('Build a booking website for Sunrise Clinic.');
+    expect(output).toContain('Patients can book and cancel appointments.');
+    expect(output).not.toContain('To be confirmed');
+    expect(output).not.toContain('Baad mein decide karna hai');
+  });
+});
+
+describe('formatDeliverablesForCopy', () => {
+  it('numbers deliverables and preserves edits, details, and completion states', () => {
+    const deliverables: EditableDeliverable[] = [
+      {
+        id: 'deliverable-1',
+        name: 'Build the five agreed pages',
+        description: 'Home, About, Services, Gallery, and Contact.',
+        requirementIds: ['requirement-1'],
+        completed: true,
+      },
+      {
+        id: 'deliverable-2',
+        name: 'Add the enquiry form',
+        description:
+          'Include name, phone number, and message fields.\nShow a clear success message after submission.',
+        requirementIds: ['requirement-2'],
+        completed: false,
+      },
+    ];
+
+    expect(formatDeliverablesForCopy(deliverables)).toBe(`Deliverables Checklist
+
+1. [x] Build the five agreed pages
+  Home, About, Services, Gallery, and Contact.
+
+2. [ ] Add the enquiry form
+  Include name, phone number, and message fields.
+  Show a clear success message after submission.`);
+
+    expect(formatDeliverablesForCopy(deliverables, 'hinglish')).toContain(
+      'Kaam ki Checklist',
+    );
+  });
+});
+
+describe('formatQuestionsForCopy', () => {
+  it('groups edited questions by priority without AI rationale or metadata', () => {
+    const questions: EditableQuestion[] = [
+      question({
+        id: 'question-3',
+        question: 'Which colours should the design use?',
+        priority: 'low',
+        suggestedAnswers: [
+          { label: 'Use the existing brand colours', tradeoff: null },
+          { label: 'Choose a new colour palette', tradeoff: null },
+        ],
+        requirementIds: ['requirement-3'],
+      }),
+      question({
+        id: 'question-1',
+        question: 'What is the final launch date?',
+      }),
+      question({
+        id: 'question-2',
+        question: 'Who will provide the product photos?',
+        priority: 'medium',
+        suggestedAnswers: [],
+        requirementIds: ['requirement-2'],
+      }),
+      question({
+        id: 'question-4',
+        question: 'What is the final launch date?',
+        requirementIds: ['requirement-4'],
+      }),
+    ];
+
+    const output = formatQuestionsForCopy(questions);
+
+    expect(output).toBe(`Client Questions
+
+Important Questions
+1. What is the final launch date?
+  - Within one month — Less time for revisions
+  - Within two months
+
+Planning Questions
+2. Who will provide the product photos?
+
+Preference Questions
+3. Which colours should the design use?
+  - Use the existing brand colours
+  - Choose a new colour palette`);
+    expect(output).not.toContain('This affects delivery planning.');
+    expect(output).not.toContain('[high]');
+    expect(output).not.toContain('question-');
+    expect(output.match(/What is the final launch date\?/g)).toHaveLength(1);
+  });
+
+  it('formats Hinglish questions while preserving their original wording', () => {
+    const output = formatQuestionsForCopy(
+      [
+        question({
+          question: 'Aap website kab launch karna chahte hain?',
+          suggestedAnswers: [
+            { label: 'Ek month mein', tradeoff: 'Revisions ke liye kam time' },
+          ],
+        }),
+      ],
+      'hinglish',
+    );
+
+    expect(output).toContain('Client ke Questions\n\nZaroori Questions');
+    expect(output).toContain('Aap website kab launch karna chahte hain?');
+    expect(output).toContain('Ek month mein — Revisions ke liye kam time');
+  });
+});

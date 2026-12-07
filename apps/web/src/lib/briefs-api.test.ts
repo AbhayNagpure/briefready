@@ -13,6 +13,7 @@ const missingBriefField = {
 } as const;
 
 const validResponse = {
+  language: 'english',
   originalRequest: '  Build a portfolio site.  ',
   brief: {
     projectName: missingBriefField,
@@ -44,6 +45,8 @@ const validResponse = {
     {
       id: 'question-1',
       question: 'What is in scope?',
+      whyItMatters: 'This answer changes the work and cost.',
+      suggestedAnswers: [],
       priority: 'high',
       requirementIds: ['requirement-1'],
     },
@@ -67,12 +70,13 @@ describe('analyzeBrief', () => {
       .mockResolvedValue(jsonResponse(validResponse));
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await analyzeBrief(validResponse.originalRequest);
+    const result = await analyzeBrief(validResponse.originalRequest, 'english');
 
     expect(result).toEqual(validResponse);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
       request: validResponse.originalRequest,
+      language: 'english',
     });
   });
 
@@ -82,7 +86,9 @@ describe('analyzeBrief', () => {
       vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ result: [] })),
     );
 
-    await expect(analyzeBrief('Build a site.')).rejects.toMatchObject({
+    await expect(
+      analyzeBrief('Build a site.', 'english'),
+    ).rejects.toMatchObject({
       kind: 'invalid-response',
     } satisfies Partial<BriefsApiError>);
   });
@@ -93,7 +99,9 @@ describe('analyzeBrief', () => {
       vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({}, 429)),
     );
 
-    await expect(analyzeBrief('Build a site.')).rejects.toMatchObject({
+    await expect(
+      analyzeBrief('Build a site.', 'english'),
+    ).rejects.toMatchObject({
       kind: 'rate-limit',
       message:
         'Too many analysis requests were sent. Please wait a moment and try again.',
@@ -108,7 +116,9 @@ describe('analyzeBrief', () => {
         .mockResolvedValue(new Response(null, { status: 500 })),
     );
 
-    await expect(analyzeBrief('Build a site.')).rejects.toMatchObject({
+    await expect(
+      analyzeBrief('Build a site.', 'english'),
+    ).rejects.toMatchObject({
       kind: 'server',
       message:
         'The analysis service is temporarily unavailable. Your request is still here, so you can retry shortly.',
@@ -121,7 +131,9 @@ describe('analyzeBrief', () => {
       vi.fn<typeof fetch>().mockRejectedValue(new TypeError('fetch failed')),
     );
 
-    await expect(analyzeBrief('Build a site.')).rejects.toMatchObject({
+    await expect(
+      analyzeBrief('Build a site.', 'english'),
+    ).rejects.toMatchObject({
       kind: 'network',
       message:
         'BriefReady could not reach the server. Check your connection and try again.',
@@ -135,6 +147,7 @@ describe('clarifyBrief', () => {
   });
 
   const request = {
+    language: 'english' as const,
     originalRequest: validResponse.originalRequest,
     previousAnalysis: validResponse,
     previousAnswers: [],

@@ -4,6 +4,7 @@ import {
   FileText,
   ListChecks,
   MessageCircleQuestion,
+  Pencil,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -14,7 +15,12 @@ import type {
   ClarificationAnswer,
 } from '../../../lib/briefs-api';
 import {
-  briefFieldGroups,
+  languageName,
+  uiCopy,
+  type ContentLanguage,
+} from '../../../lib/language';
+import {
+  briefFieldGroupsFor,
   formatBriefForCopy,
   formatDeliverablesForCopy,
   formatQuestionsForCopy,
@@ -26,44 +32,71 @@ import { ClarificationFlow } from './ClarificationFlow';
 type OutputSection = 'brief' | 'deliverables' | 'questions';
 type CopyStatus = 'copied' | 'error' | 'idle';
 
+const copyText = async (text: string): Promise<void> => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    const fallbackInput = document.createElement('textarea');
+    fallbackInput.value = text;
+    fallbackInput.setAttribute('readonly', '');
+    fallbackInput.style.position = 'fixed';
+    fallbackInput.style.opacity = '0';
+    document.body.append(fallbackInput);
+    fallbackInput.select();
+
+    try {
+      if (!document.execCommand('copy')) {
+        throw new Error('Copy command was rejected');
+      }
+    } finally {
+      fallbackInput.remove();
+    }
+  }
+};
+
 type OutputEditorProps = {
   analysis: AnalyzeResponse;
   clarificationError: string | null;
   editor: ReturnType<typeof useEditableAnalysis>;
   isClarifying: boolean;
+  language: ContentLanguage;
   onClarify: (answers: ClarificationAnswer[]) => Promise<boolean>;
 };
-
-const sections = [
-  { id: 'brief', label: 'Brief', icon: FileText },
-  { id: 'deliverables', label: 'Deliverables', icon: ListChecks },
-  {
-    id: 'questions',
-    label: 'Questions',
-    icon: MessageCircleQuestion,
-  },
-] as const satisfies ReadonlyArray<{
-  id: OutputSection;
-  label: string;
-  icon: typeof FileText;
-}>;
-
-const statusPresentation = {
-  confirmed: { className: 'text-positive', label: 'Ready' },
-  unclear: { className: 'text-caution', label: 'Needs clarity' },
-  missing: { className: 'text-text-muted', label: 'Not provided' },
-} as const;
 
 export function OutputEditor({
   analysis,
   clarificationError,
   editor,
   isClarifying,
+  language,
   onClarify,
 }: OutputEditorProps) {
+  const copy = uiCopy[language];
+  const sections = [
+    { id: 'brief', label: copy.output.brief, icon: FileText },
+    { id: 'deliverables', label: copy.output.deliverables, icon: ListChecks },
+    {
+      id: 'questions',
+      label: copy.output.questions,
+      icon: MessageCircleQuestion,
+    },
+  ] as const satisfies ReadonlyArray<{
+    id: OutputSection;
+    label: string;
+    icon: typeof FileText;
+  }>;
+  const statusPresentation = {
+    confirmed: { className: 'text-positive', label: copy.output.ready },
+    unclear: { className: 'text-caution', label: copy.output.unclear },
+    missing: { className: 'text-text-muted', label: copy.output.missing },
+  } as const;
+  const resultCopy = uiCopy[analysis.language];
+  const briefFieldGroups = briefFieldGroupsFor(language);
   const [activeSection, setActiveSection] = useState<OutputSection>('brief');
   const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
   const [isClarificationOpen, setIsClarificationOpen] = useState(false);
+  const [isClarificationClosing, setIsClarificationClosing] = useState(false);
   const [editingBriefField, setEditingBriefField] =
     useState<BriefFieldKey | null>(null);
   const currentQuestions = analysis.clarificationQuestions;
@@ -71,17 +104,17 @@ export function OutputEditor({
   const sectionText = () => {
     switch (activeSection) {
       case 'brief':
-        return formatBriefForCopy(analysis.brief, editor.briefValues);
+        return formatBriefForCopy(analysis.brief, editor.briefValues, language);
       case 'deliverables':
-        return formatDeliverablesForCopy(editor.deliverables);
+        return formatDeliverablesForCopy(editor.deliverables, language);
       case 'questions':
-        return formatQuestionsForCopy(editor.questions);
+        return formatQuestionsForCopy(editor.questions, language);
     }
   };
 
   const copySection = async () => {
     try {
-      await navigator.clipboard.writeText(sectionText());
+      await copyText(sectionText());
       setCopyStatus('copied');
     } catch {
       setCopyStatus('error');
@@ -96,29 +129,32 @@ export function OutputEditor({
 
   const markEdited = () => setCopyStatus('idle');
 
+  const openClarification = () => {
+    setEditingBriefField(null);
+    setIsClarificationClosing(false);
+    setIsClarificationOpen(true);
+  };
+
+  const closeClarification = () => {
+    setIsClarificationClosing(true);
+  };
+
   return (
     <section
-      className="min-w-0 bg-background lg:col-start-2 lg:row-start-1"
+      className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface lg:col-start-2 lg:row-start-1"
       aria-labelledby="output-heading"
     >
       <div className="px-6 py-8 sm:px-8 lg:px-8 xl:px-12">
         <div className="flex flex-col justify-between gap-5 border-b border-border pb-4 sm:flex-row sm:items-center">
           <h2 id="output-heading" className="text-xl font-medium">
-            Your project plan
+            {copy.workspace.title}
           </h2>
           {!isClarificationOpen ? (
             <div className="flex flex-wrap gap-2">
               {currentQuestions.length > 0 ? (
-                <Button
-                  onClick={() => {
-                    setEditingBriefField(null);
-                    setIsClarificationOpen(true);
-                  }}
-                  disabled={isClarifying}
-                >
+                <Button onClick={openClarification} disabled={isClarifying}>
                   <MessageCircleQuestion aria-hidden="true" />
-                  Answer {currentQuestions.length}{' '}
-                  {currentQuestions.length === 1 ? 'question' : 'questions'}
+                  {copy.output.answerQuestions(currentQuestions.length)}
                 </Button>
               ) : null}
               <Button variant="secondary" onClick={() => void copySection()}>
@@ -127,20 +163,48 @@ export function OutputEditor({
                 ) : (
                   <Clipboard aria-hidden="true" />
                 )}
-                {copyStatus === 'copied' ? 'Copied' : 'Copy'}
+                {copyStatus === 'copied'
+                  ? copy.output.copied
+                  : copy.output.copy}
               </Button>
             </div>
           ) : null}
         </div>
 
+        {analysis.language !== language ? (
+          <p
+            role="status"
+            className="mt-4 border-l-2 border-accent px-3 text-sm leading-6 text-text-secondary"
+          >
+            {copy.workspace.languageNotice(
+              languageName(analysis.language, copy),
+              languageName(language, copy),
+            )}
+          </p>
+        ) : null}
+
         {isClarificationOpen ? (
-          <div className="mt-6 max-w-2xl rounded-xl border border-border bg-surface px-4 py-5 sm:px-6">
+          <div
+            className={`clarification-panel mt-6 max-w-2xl rounded-xl border border-border bg-background px-4 py-5 sm:px-6 ${
+              isClarificationClosing ? 'clarification-panel--closing' : ''
+            }`}
+            onAnimationEnd={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                isClarificationClosing
+              ) {
+                setIsClarificationOpen(false);
+                setIsClarificationClosing(false);
+              }
+            }}
+          >
             <ClarificationFlow
               error={clarificationError}
               isSubmitting={isClarifying}
-              onClose={() => setIsClarificationOpen(false)}
+              onClose={closeClarification}
               onSubmit={onClarify}
               questions={currentQuestions}
+              language={language}
             />
           </div>
         ) : null}
@@ -149,7 +213,7 @@ export function OutputEditor({
           <div
             className="mt-6 flex gap-1 overflow-x-auto border-b border-border"
             role="tablist"
-            aria-label="Analysis outputs"
+            aria-label={copy.output.sectionsLabel}
           >
             {sections.map(({ id, label, icon: Icon }) => (
               <button
@@ -174,16 +238,15 @@ export function OutputEditor({
 
           <p className="sr-only" aria-live="polite">
             {copyStatus === 'copied'
-              ? 'The current section was copied to the clipboard'
+              ? copy.output.copiedAnnouncement
               : copyStatus === 'error'
-                ? 'The current section could not be copied'
+                ? copy.output.copyFailedAnnouncement
                 : ''}
           </p>
 
           {copyStatus === 'error' ? (
             <p role="alert" className="mt-4 text-sm text-negative">
-              Clipboard access was unavailable. Select the text and copy it
-              manually.
+              {copy.output.copyError}
             </p>
           ) : null}
 
@@ -195,35 +258,62 @@ export function OutputEditor({
                   aria-labelledby={`brief-group-${groupIndex}`}
                   className="pt-6"
                 >
-                  <h3
-                    id={`brief-group-${groupIndex}`}
-                    className="text-sm font-medium"
-                  >
-                    {group.label}
-                  </h3>
-                  <dl className="mt-2 border-y border-border">
+                  <div className="mb-3 flex items-baseline justify-between gap-4 px-1">
+                    <h3
+                      id={`brief-group-${groupIndex}`}
+                      className="text-base font-medium"
+                    >
+                      {group.label}
+                    </h3>
+                    <p className="text-xs tabular-nums text-text-muted">
+                      {copy.output.groupProgress(
+                        group.fields.filter(
+                          ([key]) => analysis.brief[key].status === 'confirmed',
+                        ).length,
+                        group.fields.filter(
+                          ([key]) => analysis.brief[key].status !== 'confirmed',
+                        ).length,
+                      )}
+                    </p>
+                  </div>
+                  <dl className="overflow-hidden rounded-xl border border-border bg-background">
                     {group.fields.map(([key, label]) => {
                       const field = analysis.brief[key];
                       const isEditing = editingBriefField === key;
+                      const value = editor.briefValues[key];
 
                       return (
                         <div
                           key={key}
-                          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 border-b border-border py-3 last:border-b-0 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:gap-x-6"
+                          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 border-b border-border px-4 py-4 last:border-b-0 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:px-5 sm:py-5"
                         >
-                          <dt className="min-w-0 text-sm font-medium">
+                          <dt className="min-w-0 text-sm font-medium sm:pt-0.5">
                             {isEditing ? (
                               <label htmlFor={`brief-${key}`}>{label}</label>
                             ) : (
                               label
                             )}
-                            <span
-                              className={`mt-1 block text-xs font-normal ${statusPresentation[field.status].className}`}
-                            >
-                              {statusPresentation[field.status].label}
+                            <span className="mt-1.5 flex items-center gap-2 text-xs font-normal">
+                              <span
+                                aria-hidden="true"
+                                className={`size-1.5 shrink-0 rounded-sm ${
+                                  field.status === 'confirmed'
+                                    ? 'bg-positive'
+                                    : field.status === 'unclear'
+                                      ? 'bg-caution'
+                                      : 'bg-text-muted'
+                                }`}
+                              />
+                              <span
+                                className={
+                                  statusPresentation[field.status].className
+                                }
+                              >
+                                {statusPresentation[field.status].label}
+                              </span>
                             </span>
                           </dt>
-                          <dd className="col-span-2 min-w-0 whitespace-pre-wrap text-sm leading-6 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+                          <dd className="col-span-2 min-w-0 text-sm leading-6 sm:col-span-1 sm:col-start-2 sm:row-start-1">
                             {isEditing ? (
                               <AutoResizeTextarea
                                 id={`brief-${key}`}
@@ -244,28 +334,123 @@ export function OutputEditor({
                                   }
                                 }}
                               />
+                            ) : field.status === 'missing' ? (
+                              <span className="text-text-muted">
+                                {resultCopy.output.notDecided}
+                              </span>
                             ) : (
-                              <span
-                                className={
-                                  field.status === 'missing'
-                                    ? 'text-text-muted'
-                                    : 'text-foreground'
-                                }
-                              >
-                                {editor.briefValues[key]}
+                              <span className="block text-foreground">
+                                {value.split('\n').map((line, lineIndex) => {
+                                  const trimmedLine = line.trim();
+
+                                  if (trimmedLine.length === 0) {
+                                    return (
+                                      <span
+                                        key={`${key}-space-${lineIndex}`}
+                                        aria-hidden="true"
+                                        className="block h-2"
+                                      />
+                                    );
+                                  }
+
+                                  if (trimmedLine.endsWith(':')) {
+                                    return (
+                                      <span
+                                        key={`${key}-heading-${lineIndex}`}
+                                        className="mt-2 block text-xs font-medium text-text-secondary first:mt-0"
+                                      >
+                                        {trimmedLine.slice(0, -1)}
+                                      </span>
+                                    );
+                                  }
+
+                                  if (trimmedLine.startsWith('- ')) {
+                                    return (
+                                      <span
+                                        key={`${key}-item-${lineIndex}`}
+                                        className="flex gap-2"
+                                      >
+                                        <span
+                                          aria-hidden="true"
+                                          className="text-text-muted"
+                                        >
+                                          —
+                                        </span>
+                                        <span>{trimmedLine.slice(2)}</span>
+                                      </span>
+                                    );
+                                  }
+
+                                  const separatorIndex =
+                                    trimmedLine.indexOf(': ');
+                                  if (separatorIndex > 0) {
+                                    const heading = trimmedLine.slice(
+                                      0,
+                                      separatorIndex,
+                                    );
+                                    const content = trimmedLine.slice(
+                                      separatorIndex + 2,
+                                    );
+
+                                    return (
+                                      <span
+                                        key={`${key}-detail-${lineIndex}`}
+                                        className="mt-2 block first:mt-0"
+                                      >
+                                        <span className="block text-xs font-medium text-text-secondary">
+                                          {heading}
+                                        </span>
+                                        <span className="block">
+                                          {content ===
+                                          resultCopy.requirements.pendingValue
+                                            ? resultCopy.output.notDecided
+                                            : content}
+                                        </span>
+                                      </span>
+                                    );
+                                  }
+
+                                  return (
+                                    <span
+                                      key={`${key}-line-${lineIndex}`}
+                                      className="block"
+                                    >
+                                      {line}
+                                    </span>
+                                  );
+                                })}
                               </span>
                             )}
                           </dd>
                           <dd className="col-start-2 row-start-1 text-right sm:col-start-3">
                             <button
                               type="button"
-                              className="text-xs font-medium text-text-secondary underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                              className="inline-flex size-8 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                              aria-label={
+                                isEditing
+                                  ? copy.output.finishEditing(label)
+                                  : copy.output.editField(label)
+                              }
+                              title={
+                                isEditing ? copy.output.done : copy.output.edit
+                              }
                               onClick={() =>
                                 setEditingBriefField(isEditing ? null : key)
                               }
                             >
-                              {isEditing ? 'Done' : 'Edit'}
-                              <span className="sr-only"> {label}</span>
+                              {isEditing ? (
+                                <Check
+                                  aria-hidden="true"
+                                  className="size-4"
+                                  strokeWidth={1.5}
+                                />
+                              ) : (
+                                <Pencil
+                                  aria-hidden="true"
+                                  className="size-4"
+                                  strokeWidth={1.5}
+                                />
+                              )}
                             </button>
                           </dd>
                         </div>
@@ -285,7 +470,7 @@ export function OutputEditor({
             >
               {editor.deliverables.length === 0 ? (
                 <p className="py-8 text-sm text-text-secondary">
-                  No confirmed implementation deliverables were identified.
+                  {copy.output.noDeliverables}
                 </p>
               ) : (
                 <div className="divide-y divide-border">
@@ -295,7 +480,9 @@ export function OutputEditor({
                         <input
                           id={`${deliverable.id}-completed`}
                           type="checkbox"
-                          aria-label={`Mark ${deliverable.name} complete`}
+                          aria-label={copy.output.markComplete(
+                            deliverable.name,
+                          )}
                           className="mt-1 size-4 shrink-0 accent-accent"
                           checked={deliverable.completed}
                           onChange={(event) => {
@@ -310,7 +497,7 @@ export function OutputEditor({
                             htmlFor={`${deliverable.id}-name`}
                             className="sr-only"
                           >
-                            Deliverable name
+                            {copy.output.deliverableName}
                           </label>
                           <input
                             id={`${deliverable.id}-name`}
@@ -327,7 +514,7 @@ export function OutputEditor({
                             htmlFor={`${deliverable.id}-description`}
                             className="sr-only"
                           >
-                            Deliverable description
+                            {copy.output.deliverableDescription}
                           </label>
                           <AutoResizeTextarea
                             id={`${deliverable.id}-description`}
@@ -358,7 +545,7 @@ export function OutputEditor({
             >
               {editor.questions.length === 0 ? (
                 <p className="py-8 text-sm text-text-secondary">
-                  No unresolved requirements need clarification.
+                  {copy.output.noQuestions}
                 </p>
               ) : (
                 <div className="divide-y divide-border">
@@ -367,10 +554,10 @@ export function OutputEditor({
                       <div className="min-w-0">
                         <div className="flex items-center justify-between gap-4">
                           <span className="text-xs text-text-muted">
-                            Question {index + 1}
+                            {copy.output.question(index + 1)}
                           </span>
                           <label className="flex items-center gap-2 text-xs text-text-secondary">
-                            Priority
+                            {copy.output.priority}
                             <select
                               className="h-8 rounded-sm border border-border-strong bg-surface px-2 text-xs text-foreground focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/20"
                               value={question.priority}
@@ -382,9 +569,11 @@ export function OutputEditor({
                                 });
                               }}
                             >
-                              <option value="high">High</option>
-                              <option value="medium">Medium</option>
-                              <option value="low">Low</option>
+                              <option value="high">{copy.output.high}</option>
+                              <option value="medium">
+                                {copy.output.medium}
+                              </option>
+                              <option value="low">{copy.output.low}</option>
                             </select>
                           </label>
                         </div>
@@ -393,7 +582,7 @@ export function OutputEditor({
                             htmlFor={`${question.id}-question`}
                             className="sr-only"
                           >
-                            Question {index + 1}
+                            {copy.output.question(index + 1)}
                           </label>
                           <AutoResizeTextarea
                             id={`${question.id}-question`}
@@ -407,6 +596,18 @@ export function OutputEditor({
                               });
                             }}
                           />
+                          {question.suggestedAnswers.length > 0 ? (
+                            <ul className="mt-2 space-y-1 text-xs leading-5 text-text-secondary">
+                              {question.suggestedAnswers.map((option) => (
+                                <li key={option.label}>
+                                  {option.label}
+                                  {option.tradeoff === null
+                                    ? ''
+                                    : ` — ${option.tradeoff}`}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
                         </div>
                       </div>
                     </article>

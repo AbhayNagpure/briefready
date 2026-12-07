@@ -8,8 +8,12 @@ import {
   type ClarificationAnswer,
   type ClientAnswerRecord,
 } from '../../lib/briefs-api';
+import { uiCopy, type ContentLanguage } from '../../lib/language';
 
-export function useBriefAnalysis() {
+const isAbortError = (error: unknown): boolean =>
+  error instanceof DOMException && error.name === 'AbortError';
+
+export function useBriefAnalysis(language: ContentLanguage) {
   const [request, setRequest] = useState('');
   const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,20 +48,17 @@ export function useBriefAnalysis() {
     setIsLoading(true);
 
     try {
-      const result = await analyzeBrief(request, controller.signal);
+      const result = await analyzeBrief(request, language, controller.signal);
       setAnalysis(result);
     } catch (caughtError) {
-      if (
-        caughtError instanceof DOMException &&
-        caughtError.name === 'AbortError'
-      ) {
+      if (isAbortError(caughtError)) {
         return;
       }
 
       setError(
         caughtError instanceof BriefsApiError
-          ? caughtError.message
-          : 'The request could not be analyzed. Please try again.',
+          ? uiCopy[language].errors.analysis[caughtError.kind]
+          : uiCopy[language].errors.unknownAnalysis,
       );
     } finally {
       if (activeRequest.current === controller) {
@@ -65,7 +66,7 @@ export function useBriefAnalysis() {
         setIsLoading(false);
       }
     }
-  }, [isLoading, request]);
+  }, [isLoading, language, request]);
 
   const startNewBrief = useCallback(() => {
     activeRequest.current?.abort();
@@ -93,6 +94,7 @@ export function useBriefAnalysis() {
       try {
         const result = await clarifyBrief(
           {
+            language: analysis.language,
             originalRequest: analysis.originalRequest,
             previousAnalysis: analysis,
             previousAnswers: answerHistory,
@@ -104,17 +106,14 @@ export function useBriefAnalysis() {
         setAnswerHistory(result.answerHistory);
         return true;
       } catch (caughtError) {
-        if (
-          caughtError instanceof DOMException &&
-          caughtError.name === 'AbortError'
-        ) {
+        if (isAbortError(caughtError)) {
           return false;
         }
 
         setClarificationError(
           caughtError instanceof BriefsApiError
-            ? caughtError.message
-            : 'The clarification could not be applied. Your draft and answers are unchanged.',
+            ? uiCopy[language].errors.clarification[caughtError.kind]
+            : uiCopy[language].errors.unknownClarification,
         );
         return false;
       } finally {
@@ -124,7 +123,7 @@ export function useBriefAnalysis() {
         }
       }
     },
-    [analysis, answerHistory, isClarifying],
+    [analysis, answerHistory, isClarifying, language],
   );
 
   return {

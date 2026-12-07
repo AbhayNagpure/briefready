@@ -1,10 +1,13 @@
 import { Moon, RotateCcw, Sun } from 'lucide-react';
 
 import { Button } from '../../../components/ui/Button';
+import { uiCopy, type ContentLanguage } from '../../../lib/language';
 import type { Theme } from '../../../lib/theme';
 
 type BriefReadyHeaderProps = {
   appearance?: 'default' | 'input';
+  language: ContentLanguage;
+  onLanguageChange: (language: ContentLanguage) => void;
   onStartNew?: () => void;
   onThemeToggle: () => void;
   theme: Theme;
@@ -12,10 +15,14 @@ type BriefReadyHeaderProps = {
 
 export function BriefReadyHeader({
   appearance = 'default',
+  language,
+  onLanguageChange,
   onStartNew,
   onThemeToggle,
   theme,
 }: BriefReadyHeaderProps) {
+  const copy = uiCopy[language];
+
   if (appearance === 'input') {
     return (
       <header className="bg-transparent">
@@ -28,14 +35,19 @@ export function BriefReadyHeader({
           </span>
 
           <div className="flex items-center gap-2">
+            <LanguageSelector language={language} onChange={onLanguageChange} />
             {onStartNew ? (
               <Button variant="secondary" onClick={onStartNew}>
                 <RotateCcw aria-hidden="true" />
-                New brief
+                {copy.header.newBrief}
               </Button>
             ) : null}
 
-            <ThemeToggle onToggle={onThemeToggle} theme={theme} />
+            <ThemeToggle
+              language={language}
+              onToggle={onThemeToggle}
+              theme={theme}
+            />
           </div>
         </div>
       </header>
@@ -53,33 +65,78 @@ export function BriefReadyHeader({
         </span>
 
         <div className="flex items-center gap-2">
+          <LanguageSelector language={language} onChange={onLanguageChange} />
           {onStartNew ? (
             <Button className="h-9" variant="secondary" onClick={onStartNew}>
               <RotateCcw aria-hidden="true" />
-              New brief
+              {copy.header.newBrief}
             </Button>
           ) : null}
-          <ThemeToggle onToggle={onThemeToggle} theme={theme} />
+          <ThemeToggle
+            language={language}
+            onToggle={onThemeToggle}
+            theme={theme}
+          />
         </div>
       </div>
     </header>
   );
 }
 
+type LanguageSelectorProps = {
+  language: ContentLanguage;
+  onChange: (language: ContentLanguage) => void;
+};
+
+function LanguageSelector({ language, onChange }: LanguageSelectorProps) {
+  const copy = uiCopy[language];
+
+  return (
+    <fieldset
+      className="language-selector flex h-10 items-center gap-0.5 rounded-lg border border-border p-1"
+      aria-label={copy.header.languageLabel}
+    >
+      <legend className="sr-only">{copy.header.languageLabel}</legend>
+      {(['english', 'hinglish'] as const).map((option) => (
+        <label
+          key={option}
+          className="language-selector__option flex h-8 cursor-pointer items-center rounded-md px-2 text-xs font-medium sm:px-2.5"
+          data-selected={language === option}
+        >
+          <input
+            type="radio"
+            className="sr-only"
+            name="contentLanguage"
+            value={option}
+            checked={language === option}
+            onChange={() => onChange(option)}
+          />
+          {option === 'english' ? 'EN' : 'Hinglish'}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 type ThemeToggleProps = {
+  language: ContentLanguage;
   onToggle: () => void;
   theme: Theme;
 };
 
-function ThemeToggle({ onToggle, theme }: ThemeToggleProps) {
+function ThemeToggle({ language, onToggle, theme }: ThemeToggleProps) {
   const nextTheme = theme === 'dark' ? 'light' : 'dark';
+  const label =
+    nextTheme === 'dark'
+      ? uiCopy[language].header.switchToDark
+      : uiCopy[language].header.switchToLight;
 
   return (
     <button
       type="button"
       className="theme-toggle"
-      aria-label={`Switch to ${nextTheme} mode`}
-      title={`Switch to ${nextTheme} mode`}
+      aria-label={label}
+      title={label}
       onClick={onToggle}
     >
       {theme === 'dark' ? (

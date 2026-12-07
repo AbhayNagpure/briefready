@@ -1,15 +1,41 @@
 import { useLayoutEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 
+import {
+  applyLanguage,
+  readInitialLanguage,
+  type ContentLanguage,
+} from '../../lib/language';
 import { applyTheme, readInitialTheme } from '../../lib/theme';
 import { AnalysisWorkspace } from './components/AnalysisWorkspace';
 import { RequestInputScreen } from './components/RequestInputScreen';
 import type { RequesterRole } from './requester-role';
 import { useBriefAnalysis } from './useBriefAnalysis';
 
+const runViewTransition = (update: () => void): void => {
+  const prefersReducedMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (
+    prefersReducedMotion ||
+    typeof document.startViewTransition !== 'function'
+  ) {
+    update();
+    return;
+  }
+
+  document.activeViewTransition?.skipTransition();
+  document.startViewTransition(() => {
+    flushSync(update);
+  });
+};
+
 export function BriefReadyApp() {
   const [requesterRole, setRequesterRole] =
     useState<RequesterRole>('freelancer');
   const [theme, setTheme] = useState(readInitialTheme);
+  const [language, setLanguage] = useState(readInitialLanguage);
   const {
     analysis,
     analyze,
@@ -21,14 +47,32 @@ export function BriefReadyApp() {
     request,
     startNewBrief,
     updateRequest,
-  } = useBriefAnalysis();
+  } = useBriefAnalysis(language);
 
   useLayoutEffect(() => {
     applyTheme(theme);
   }, [theme]);
 
+  useLayoutEffect(() => {
+    applyLanguage(language);
+  }, [language]);
+
   const toggleTheme = () => {
-    setTheme((currentTheme) => (currentTheme === 'dark' ? 'light' : 'dark'));
+    runViewTransition(() => {
+      setTheme((currentTheme) => (currentTheme === 'dark' ? 'light' : 'dark'));
+    });
+  };
+
+  const changeLanguage = (nextLanguage: ContentLanguage) => {
+    if (nextLanguage === language) {
+      return;
+    }
+
+    runViewTransition(() => setLanguage(nextLanguage));
+  };
+
+  const handleStartNew = () => {
+    runViewTransition(startNewBrief);
   };
 
   if (analysis) {
@@ -37,8 +81,10 @@ export function BriefReadyApp() {
         analysis={analysis}
         clarificationError={clarificationError}
         isClarifying={isClarifying}
+        language={language}
         onClarify={clarify}
-        onStartNew={startNewBrief}
+        onLanguageChange={changeLanguage}
+        onStartNew={handleStartNew}
         onThemeToggle={toggleTheme}
         theme={theme}
       />
@@ -49,7 +95,9 @@ export function BriefReadyApp() {
     <RequestInputScreen
       error={error}
       isLoading={isLoading}
+      language={language}
       onAnalyze={analyze}
+      onLanguageChange={changeLanguage}
       onRequestChange={updateRequest}
       onRequesterRoleChange={setRequesterRole}
       onThemeToggle={toggleTheme}

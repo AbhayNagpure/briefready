@@ -4,6 +4,7 @@ import type {
   AnalyzeResponse,
   ClarificationAnswer,
 } from '../../../lib/briefs-api';
+import type { ContentLanguage } from '../../../lib/language';
 import type { Theme } from '../../../lib/theme';
 import { useEditableAnalysis } from '../useEditableAnalysis';
 import { BriefReadyHeader } from './BriefReadyHeader';
@@ -15,7 +16,9 @@ type AnalysisWorkspaceProps = {
   analysis: AnalyzeResponse;
   clarificationError: string | null;
   isClarifying: boolean;
+  language: ContentLanguage;
   onClarify: (answers: ClarificationAnswer[]) => Promise<boolean>;
+  onLanguageChange: (language: ContentLanguage) => void;
   onStartNew: () => void;
   onThemeToggle: () => void;
   theme: Theme;
@@ -25,7 +28,9 @@ export function AnalysisWorkspace({
   analysis,
   clarificationError,
   isClarifying,
+  language,
   onClarify,
+  onLanguageChange,
   onStartNew,
   onThemeToggle,
   theme,
@@ -34,17 +39,14 @@ export function AnalysisWorkspace({
   const editor = useEditableAnalysis(analysis);
 
   const handleStartNew = () => {
-    if (editor.isDirty) {
-      setIsDiscardDialogOpen(true);
-      return;
-    }
-
-    onStartNew();
+    setIsDiscardDialogOpen(true);
   };
 
   return (
     <div className="analysis-page min-h-screen bg-background text-foreground">
       <BriefReadyHeader
+        language={language}
+        onLanguageChange={onLanguageChange}
         onStartNew={handleStartNew}
         onThemeToggle={onThemeToggle}
         theme={theme}
@@ -55,15 +57,19 @@ export function AnalysisWorkspace({
           clarificationError={clarificationError}
           editor={editor}
           isClarifying={isClarifying}
+          language={language}
           onClarify={onClarify}
         />
         <RequirementsPanel
+          contentLanguage={analysis.language}
           originalRequest={analysis.originalRequest}
+          language={language}
           requirements={analysis.requirements}
         />
       </main>
       <DiscardChangesDialog
         isOpen={isDiscardDialogOpen}
+        language={language}
         onCancel={() => setIsDiscardDialogOpen(false)}
         onConfirm={() => {
           setIsDiscardDialogOpen(false);

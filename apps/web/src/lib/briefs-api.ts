@@ -3,6 +3,8 @@ import {
   MAX_REQUEST_LENGTH,
   type AnalyzeResponse,
 } from '../../../api/src/contracts/http/analyze.js';
+import type { ContentLanguage } from '../../../api/src/contracts/http/common.js';
+import { TO_BE_CONFIRMED } from '../../../api/src/contracts/http/common.js';
 import { apiErrorResponseSchema } from '../../../api/src/contracts/http/errors.js';
 import {
   clarifyResponseSchema,
@@ -13,8 +15,9 @@ import {
   type ClientAnswerRecord,
 } from '../../../api/src/contracts/http/clarify.js';
 
-export { MAX_CLIENT_ANSWER_LENGTH, MAX_REQUEST_LENGTH };
+export { MAX_CLIENT_ANSWER_LENGTH, MAX_REQUEST_LENGTH, TO_BE_CONFIRMED };
 export type { AnalyzeResponse };
+export type { ContentLanguage };
 export type {
   ClarificationAnswer,
   ClarifyRequest,
@@ -27,7 +30,7 @@ export type Deliverable = AnalyzeResponse['deliverables'][number];
 export type ClarificationQuestion =
   AnalyzeResponse['clarificationQuestions'][number];
 
-type BriefsApiErrorKind =
+export type BriefsApiErrorKind =
   'invalid-request' | 'invalid-response' | 'network' | 'rate-limit' | 'server';
 
 export class BriefsApiError extends Error {
@@ -104,6 +107,7 @@ const errorForResponse = (
 
 export const analyzeBrief = async (
   request: string,
+  language: ContentLanguage,
   signal?: AbortSignal,
 ): Promise<AnalyzeResponse> => {
   let response: Response;
@@ -112,7 +116,7 @@ export const analyzeBrief = async (
     response = await fetch(`${apiBaseUrl}/api/briefs/analyze`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ request }),
+      body: JSON.stringify({ request, language }),
       signal: signal ?? null,
     });
   } catch (error) {

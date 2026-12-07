@@ -99,7 +99,7 @@ export const reconcileBriefValues = (
 
 export function useEditableAnalysis(analysis: AnalyzeResponse) {
   const [briefValues, setBriefValues] = useState<EditableBriefValues>(() =>
-    createEditableBriefValues(analysis.brief),
+    createEditableBriefValues(analysis.brief, analysis.language),
   );
   const [deliverables, setDeliverables] = useState<EditableDeliverable[]>(() =>
     analysis.deliverables.map((deliverable) => ({
@@ -117,7 +117,10 @@ export function useEditableAnalysis(analysis: AnalyzeResponse) {
 
   useEffect(() => {
     setBriefValues((currentValues) => {
-      const incomingValues = createEditableBriefValues(analysis.brief);
+      const incomingValues = createEditableBriefValues(
+        analysis.brief,
+        analysis.language,
+      );
       return reconcileBriefValues(
         currentValues,
         incomingValues,
@@ -206,7 +209,6 @@ export function useEditableAnalysis(analysis: AnalyzeResponse) {
   return {
     briefValues,
     deliverables,
-    isDirty,
     questions,
     updateBriefField,
     updateDeliverable,
