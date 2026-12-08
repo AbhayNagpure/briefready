@@ -175,6 +175,8 @@ const english = {
       'invalid-response': 'The result could not be read. Your request is safe.',
       network: 'Could not reach the server. Check your internet and try again.',
       'rate-limit': 'Too many requests. Wait a moment and try again.',
+      'request-too-long':
+        'Request is too long. Keep it within 30,000 characters.',
       server: 'The service is busy. Your request is safe. Try again soon.',
     },
     clarification: {
@@ -182,6 +184,8 @@ const english = {
       'invalid-response': 'The update could not be read. Your draft is safe.',
       network: 'Could not reach the server. Your draft is safe.',
       'rate-limit': 'Too many requests. Wait a moment and try again.',
+      'request-too-long':
+        'Original request is too long. Keep it within 30,000 characters.',
       server: 'The service is busy. Your draft and answers are safe.',
     },
     unknownAnalysis: 'Could not check this request. Please try again.',
@@ -341,6 +345,8 @@ const hinglish = {
       'invalid-response': 'Result read nahi hua. Aapki request safe hai.',
       network: 'Server nahi mila. Internet check karke phir try karein.',
       'rate-limit': 'Bahut requests aa gayi hain. Thodi der baad try karein.',
+      'request-too-long':
+        'Request bahut lambi hai. Ise 30,000 characters tak rakhein.',
       server: 'Service busy hai. Aapki request safe hai. Phir try karein.',
     },
     clarification: {
@@ -348,6 +354,8 @@ const hinglish = {
       'invalid-response': 'Update read nahi hua. Aapka draft safe hai.',
       network: 'Server nahi mila. Aapka draft safe hai.',
       'rate-limit': 'Bahut requests aa gayi hain. Thodi der baad try karein.',
+      'request-too-long':
+        'Original request bahut lambi hai. Ise 30,000 characters tak rakhein.',
       server: 'Service busy hai. Aapka draft aur answers safe hain.',
     },
     unknownAnalysis: 'Request check nahi hui. Phir try karein.',

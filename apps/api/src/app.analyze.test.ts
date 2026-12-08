@@ -20,7 +20,10 @@ vi.mock('./integrations/groq.js', async (importOriginal) => {
   };
 });
 
-import { analyzeResponseSchema } from './contracts/http/analyze.js';
+import {
+  analyzeResponseSchema,
+  MAX_REQUEST_LENGTH,
+} from './contracts/http/analyze.js';
 import { apiErrorResponseSchema } from './contracts/http/errors.js';
 import { GroqIntegrationError } from './integrations/groq.js';
 import app from './app.js';
@@ -257,6 +260,49 @@ describe('POST /api/briefs/analyze', () => {
       error: {
         code: 'VALIDATION_ERROR',
         message: 'The request body is invalid.',
+      },
+    });
+    expect(requestStructuredJsonCompletionMock).not.toHaveBeenCalled();
+  });
+
+  it('accepts and preserves a request at exactly the maximum length', async () => {
+    const request = ` ${'A'.repeat(MAX_REQUEST_LENGTH - 2)} `;
+    requestStructuredJsonCompletionMock.mockResolvedValue(extractedResponse);
+
+    const response = await fetch(`${baseUrl}/api/briefs/analyze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ request }),
+    });
+    const body = analyzeResponseSchema.parse(await response.json());
+
+    expect(response.status).toBe(200);
+    expect(body.originalRequest).toBe(request);
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledWith(
+      expect.objectContaining({ userMessages: [request] }),
+    );
+  });
+
+  it('rejects a request above the maximum length before calling the provider', async () => {
+    const response = await fetch(`${baseUrl}/api/briefs/analyze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        request: 'A'.repeat(MAX_REQUEST_LENGTH + 1),
+      }),
+    });
+    const body: unknown = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body).toMatchObject({
+      error: {
+        code: 'VALIDATION_ERROR',
+        details: [
+          {
+            path: ['request'],
+            message: 'Request must be 30,000 characters or fewer',
+          },
+        ],
       },
     });
     expect(requestStructuredJsonCompletionMock).not.toHaveBeenCalled();

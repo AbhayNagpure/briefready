@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { AnalyzeResponse } from './analyze.js';
+import { MAX_REQUEST_LENGTH, type AnalyzeResponse } from './analyze.js';
 import { clarifyRequestSchema } from './clarify.js';
 
 const missingField = { status: 'missing', value: 'To be confirmed' } as const;
@@ -97,6 +97,30 @@ describe('clarifyRequestSchema', () => {
     const result = clarifyRequestSchema.safeParse({
       ...validRequest,
       originalRequest: 'Build something else.',
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('accepts and preserves a maximum-length original request', () => {
+    const originalRequest = ` ${'A'.repeat(MAX_REQUEST_LENGTH - 2)} `;
+    const result = clarifyRequestSchema.parse({
+      ...validRequest,
+      originalRequest,
+      previousAnalysis: { ...previousAnalysis, originalRequest },
+    });
+
+    expect(result.originalRequest).toBe(originalRequest);
+    expect(result.previousAnalysis.originalRequest).toBe(originalRequest);
+    expect(result.originalRequest).toHaveLength(MAX_REQUEST_LENGTH);
+  });
+
+  it('rejects an original request above the maximum length', () => {
+    const originalRequest = 'A'.repeat(MAX_REQUEST_LENGTH + 1);
+    const result = clarifyRequestSchema.safeParse({
+      ...validRequest,
+      originalRequest,
+      previousAnalysis: { ...previousAnalysis, originalRequest },
     });
 
     expect(result.success).toBe(false);

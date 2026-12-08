@@ -1,11 +1,14 @@
 import {
+  analyzeRequestSchema,
   analyzeResponseSchema,
+  MAX_REQUEST_LENGTH,
   type AnalyzeResponse,
 } from '../../../api/src/contracts/http/analyze.js';
 import type { ContentLanguage } from '../../../api/src/contracts/http/common.js';
 import { TO_BE_CONFIRMED } from '../../../api/src/contracts/http/common.js';
 import { apiErrorResponseSchema } from '../../../api/src/contracts/http/errors.js';
 import {
+  clarifyRequestSchema,
   clarifyResponseSchema,
   MAX_CLIENT_ANSWER_LENGTH,
   type ClarificationAnswer,
@@ -14,7 +17,7 @@ import {
   type ClientAnswerRecord,
 } from '../../../api/src/contracts/http/clarify.js';
 
-export { MAX_CLIENT_ANSWER_LENGTH, TO_BE_CONFIRMED };
+export { MAX_CLIENT_ANSWER_LENGTH, MAX_REQUEST_LENGTH, TO_BE_CONFIRMED };
 export type { AnalyzeResponse };
 export type { ContentLanguage };
 export type {
@@ -30,7 +33,12 @@ export type ClarificationQuestion =
   AnalyzeResponse['clarificationQuestions'][number];
 
 export type BriefsApiErrorKind =
-  'invalid-request' | 'invalid-response' | 'network' | 'rate-limit' | 'server';
+  | 'invalid-request'
+  | 'invalid-response'
+  | 'network'
+  | 'rate-limit'
+  | 'request-too-long'
+  | 'server';
 
 export class BriefsApiError extends Error {
   readonly kind: BriefsApiErrorKind;
@@ -44,6 +52,18 @@ export class BriefsApiError extends Error {
 
 const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() ?? '';
 const apiBaseUrl = configuredApiBaseUrl.replace(/\/+$/, '');
+
+const requestTooLongError = (): BriefsApiError =>
+  new BriefsApiError(
+    'request-too-long',
+    `Request must be ${MAX_REQUEST_LENGTH.toLocaleString('en-IN')} characters or fewer.`,
+  );
+
+const assertRequestLength = (request: string): void => {
+  if (request.length > MAX_REQUEST_LENGTH) {
+    throw requestTooLongError();
+  }
+};
 
 const responseBody = async (response: Response): Promise<unknown> => {
   try {
@@ -109,13 +129,23 @@ export const analyzeBrief = async (
   language: ContentLanguage,
   signal?: AbortSignal,
 ): Promise<AnalyzeResponse> => {
+  assertRequestLength(request);
+
+  const validatedRequest = analyzeRequestSchema.safeParse({
+    request,
+    language,
+  });
+  if (!validatedRequest.success) {
+    throw new BriefsApiError('invalid-request', 'The request is invalid.');
+  }
+
   let response: Response;
 
   try {
     response = await fetch(`${apiBaseUrl}/api/briefs/analyze`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ request, language }),
+      body: JSON.stringify(validatedRequest.data),
       signal: signal ?? null,
     });
   } catch (error) {
@@ -151,13 +181,23 @@ export const clarifyBrief = async (
   request: ClarifyRequest,
   signal?: AbortSignal,
 ): Promise<ClarifyResponse> => {
+  assertRequestLength(request.originalRequest);
+
+  const validatedRequest = clarifyRequestSchema.safeParse(request);
+  if (!validatedRequest.success) {
+    throw new BriefsApiError(
+      'invalid-request',
+      'The clarification request is invalid.',
+    );
+  }
+
   let response: Response;
 
   try {
     response = await fetch(`${apiBaseUrl}/api/briefs/clarify`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(request),
+      body: JSON.stringify(validatedRequest.data),
       signal: signal ?? null,
     });
   } catch (error) {

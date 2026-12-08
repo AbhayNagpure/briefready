@@ -20,6 +20,7 @@ vi.mock('./integrations/groq.js', async (importOriginal) => {
 });
 
 import app from './app.js';
+import { MAX_REQUEST_LENGTH } from './contracts/http/analyze.js';
 import { clarifyResponseSchema } from './contracts/http/clarify.js';
 import { GroqIntegrationError } from './integrations/groq.js';
 import { buildStructuredBrief } from './modules/briefs/brief-builder.service.js';
@@ -148,6 +149,35 @@ describe('POST /api/briefs/clarify', () => {
     });
 
     expect(response.status).toBe(400);
+    expect(requestStructuredJsonCompletionMock).not.toHaveBeenCalled();
+  });
+
+  it('preserves a maximum-length request through guided clarification', async () => {
+    const longOriginalRequest = ` ${'A'.repeat(MAX_REQUEST_LENGTH - 2)} `;
+    const longAnalysis = {
+      ...previousAnalysis,
+      originalRequest: longOriginalRequest,
+    };
+    const response = await fetch(`${baseUrl}/api/briefs/clarify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        ...requestBody,
+        originalRequest: longOriginalRequest,
+        previousAnalysis: longAnalysis,
+        answers: [
+          {
+            questionId: functionalityQuestion.id,
+            question: functionalityQuestion.question,
+            status: 'skipped',
+          },
+        ],
+      }),
+    });
+    const body = clarifyResponseSchema.parse(await response.json());
+
+    expect(response.status).toBe(200);
+    expect(body.analysis.originalRequest).toBe(longOriginalRequest);
     expect(requestStructuredJsonCompletionMock).not.toHaveBeenCalled();
   });
 

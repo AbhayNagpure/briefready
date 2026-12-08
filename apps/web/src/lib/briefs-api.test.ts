@@ -4,6 +4,7 @@ import {
   analyzeBrief,
   BriefsApiError,
   clarifyBrief,
+  MAX_REQUEST_LENGTH,
   type AnalyzeResponse,
 } from './briefs-api';
 
@@ -78,6 +79,45 @@ describe('analyzeBrief', () => {
       request: validResponse.originalRequest,
       language: 'english',
     });
+  });
+
+  it('accepts and preserves a request at exactly the maximum length', async () => {
+    const request = ` ${'A'.repeat(MAX_REQUEST_LENGTH - 2)} `;
+    const response = { ...validResponse, originalRequest: request };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse(response));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(analyzeBrief(request, 'english')).resolves.toEqual(response);
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
+      request,
+      language: 'english',
+    });
+    expect(request).toHaveLength(MAX_REQUEST_LENGTH);
+  });
+
+  it('rejects requests above the maximum length before sending them', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      analyzeBrief('A'.repeat(MAX_REQUEST_LENGTH + 1), 'english'),
+    ).rejects.toMatchObject({
+      kind: 'request-too-long',
+      message: 'Request must be 30,000 characters or fewer.',
+    } satisfies Partial<BriefsApiError>);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects whitespace-only requests before sending them', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(analyzeBrief(' \n\t ', 'english')).rejects.toMatchObject({
+      kind: 'invalid-request',
+    } satisfies Partial<BriefsApiError>);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('rejects a successful response that violates the public contract', async () => {
@@ -175,6 +215,44 @@ describe('clarifyBrief', () => {
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual(
       request,
     );
+  });
+
+  it('supports clarification with a maximum-length original request', async () => {
+    const originalRequest = ` ${'A'.repeat(MAX_REQUEST_LENGTH - 2)} `;
+    const analysis = { ...validResponse, originalRequest };
+    const longRequest = {
+      ...request,
+      originalRequest,
+      previousAnalysis: analysis,
+    };
+    const response = {
+      analysis,
+      answerHistory: [{ id: 'client-answer-1', ...request.answers[0] }],
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse(response));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(clarifyBrief(longRequest)).resolves.toEqual(response);
+    expect(
+      JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string).originalRequest,
+    ).toBe(originalRequest);
+  });
+
+  it('rejects clarification above the request limit before sending it', async () => {
+    const originalRequest = 'A'.repeat(MAX_REQUEST_LENGTH + 1);
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      clarifyBrief({
+        ...request,
+        originalRequest,
+        previousAnalysis: { ...validResponse, originalRequest },
+      }),
+    ).rejects.toMatchObject({ kind: 'request-too-long' });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('reports failure without supplying a replacement analysis', async () => {
