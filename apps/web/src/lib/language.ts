@@ -53,8 +53,8 @@ const english = {
     switchToLight: 'Use light mode',
   },
   input: {
-    useExample: 'Use example',
-    roleLabel: 'I am a',
+    useExample: 'Example',
+    roleMenuLabel: 'Choose who is writing',
     freelancer: 'Freelancer',
     client: 'Client',
     privacy:
@@ -93,6 +93,8 @@ const english = {
   },
   requirements: {
     originalRequest: 'Original request',
+    expandOriginalRequest: 'Expand original request',
+    collapseOriginalRequest: 'Collapse original request',
     understood: 'What we found',
     confirmed: 'Confirmed',
     unclear: 'Needs an answer',
@@ -105,8 +107,7 @@ const english = {
     pendingValue: 'To be confirmed',
   },
   output: {
-    answerQuestions: (count: number) =>
-      `Answer ${count} ${count === 1 ? 'question' : 'questions'}`,
+    answerQuestions: () => 'Answer questions',
     copy: 'Copy',
     copied: 'Copied',
     brief: 'Brief',
@@ -125,8 +126,8 @@ const english = {
     done: 'Done',
     editField: (label: string) => `Edit ${label}`,
     finishEditing: (label: string) => `Finish editing ${label}`,
-    groupProgress: (ready: number, open: number) =>
-      `${ready} ready · ${open} open`,
+    groupProgress: (ready: number, total: number) =>
+      `${ready} of ${total} ready`,
     notDecided: 'Not decided yet',
     priority: 'Priority',
     high: 'High',
@@ -162,8 +163,10 @@ const english = {
   },
   dialog: {
     title: 'Start a new brief?',
-    description: 'Your current brief and edits will be removed.',
-    keepEditing: 'Stay here',
+    description:
+      'Your current brief and edits will be removed. This cannot be undone.',
+    close: 'Close',
+    keepEditing: 'Keep brief',
     newBrief: 'Start new brief',
   },
   errors: {
@@ -215,8 +218,8 @@ const hinglish = {
     switchToLight: 'Light mode use karein',
   },
   input: {
-    useExample: 'Example use karein',
-    roleLabel: 'Main hoon',
+    useExample: 'Example',
+    roleMenuLabel: 'Kaun likh raha hai',
     freelancer: 'Freelancer',
     client: 'Client',
     privacy:
@@ -256,6 +259,8 @@ const hinglish = {
   },
   requirements: {
     originalRequest: 'Original request',
+    expandOriginalRequest: 'Original request expand karein',
+    collapseOriginalRequest: 'Original request chhota karein',
     understood: 'Humein kya samjha',
     confirmed: 'Confirmed',
     unclear: 'Answer chahiye',
@@ -268,7 +273,7 @@ const hinglish = {
     pendingValue: 'Baad mein decide karna hai',
   },
   output: {
-    answerQuestions: (count: number) => `${count} questions ka answer dein`,
+    answerQuestions: () => 'Questions ka answer dein',
     copy: 'Copy',
     copied: 'Copy ho gaya',
     brief: 'Brief',
@@ -287,8 +292,8 @@ const hinglish = {
     done: 'Done',
     editField: (label: string) => `${label} edit karein`,
     finishEditing: (label: string) => `${label} ka edit complete karein`,
-    groupProgress: (ready: number, open: number) =>
-      `${ready} ready · ${open} open`,
+    groupProgress: (ready: number, total: number) =>
+      `${total} mein se ${ready} ready`,
     notDecided: 'Abhi decide nahi hua',
     priority: 'Priority',
     high: 'High',
@@ -324,8 +329,10 @@ const hinglish = {
   },
   dialog: {
     title: 'Naya brief shuru karein?',
-    description: 'Aapka current brief aur edits hat jayenge.',
-    keepEditing: 'Yahin rahein',
+    description:
+      'Aapka current brief aur edits hat jayenge. Yeh undo nahi hoga.',
+    close: 'Band karein',
+    keepEditing: 'Brief rakhein',
     newBrief: 'Naya brief shuru karein',
   },
   errors: {

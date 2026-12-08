@@ -3,11 +3,11 @@ import type { FormEvent } from 'react';
 
 import { AutoResizeTextarea } from '../../../components/ui/AutoResizeTextarea';
 import { Button } from '../../../components/ui/Button';
-import { MAX_REQUEST_LENGTH } from '../../../lib/briefs-api';
 import { uiCopy, type ContentLanguage } from '../../../lib/language';
 import type { Theme } from '../../../lib/theme';
 import { requesterRoleContentFor, type RequesterRole } from '../requester-role';
 import { BriefReadyHeader } from './BriefReadyHeader';
+import { RequesterRoleSelector } from './RequesterRoleSelector';
 
 type RequestInputScreenProps = {
   error: string | null;
@@ -38,10 +38,7 @@ export function RequestInputScreen({
 }: RequestInputScreenProps) {
   const copy = uiCopy[language];
   const content = requesterRoleContentFor(language)[requesterRole];
-  const canSubmit =
-    !isLoading &&
-    request.trim().length > 0 &&
-    request.length <= MAX_REQUEST_LENGTH;
+  const canSubmit = !isLoading && request.trim().length > 0;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -63,10 +60,10 @@ export function RequestInputScreen({
 
       <main className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col px-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 sm:pb-8">
         <section
-          className="flex min-h-0 flex-1 flex-col"
+          className="flex min-h-0 flex-1 flex-col sm:justify-center sm:py-12"
           aria-labelledby="request-page-title"
         >
-          <div className="flex flex-1 flex-col justify-center py-8 text-center sm:py-12">
+          <div className="flex flex-1 flex-col justify-center py-8 text-center sm:flex-none sm:py-0">
             <h1
               id="request-page-title"
               className="text-[2.5rem] font-medium leading-[1.08] tracking-[-0.035em] text-foreground sm:text-[3.25rem]"
@@ -78,7 +75,19 @@ export function RequestInputScreen({
             </p>
           </div>
 
-          <form className="input-page__form shrink-0" onSubmit={handleSubmit}>
+          <form
+            className="input-page__form shrink-0 sm:mt-10"
+            onSubmit={handleSubmit}
+          >
+            <div className="mb-3 flex justify-center sm:mb-4">
+              <RequesterRoleSelector
+                disabled={isLoading}
+                language={language}
+                value={requesterRole}
+                onChange={onRequesterRoleChange}
+              />
+            </div>
+
             <div className="input-page__request-shell">
               <div className="relative z-[1]">
                 <label htmlFor="client-request" className="sr-only">
@@ -89,7 +98,6 @@ export function RequestInputScreen({
                   id="client-request"
                   name="clientRequest"
                   className="input-page__textarea max-h-[min(42dvh,22rem)] w-full overflow-y-auto rounded-none border-0 bg-transparent px-5 pb-3 pt-5 text-base leading-7 shadow-none hover:border-transparent focus-visible:border-transparent focus-visible:outline-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:bg-transparent"
-                  maxLength={MAX_REQUEST_LENGTH}
                   placeholder={content.placeholder}
                   readOnly={isLoading}
                   required
@@ -105,81 +113,40 @@ export function RequestInputScreen({
                   {content.helperText}
                 </p>
 
-                <div className="input-page__request-actions flex flex-col gap-2 border-t p-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:p-3">
-                  <div className="flex items-center justify-between gap-2 sm:justify-start sm:gap-3">
-                    <button
-                      type="button"
-                      className="input-page__example h-8 rounded-md px-2 text-xs font-medium disabled:cursor-not-allowed sm:h-10 sm:rounded-lg sm:px-3 sm:text-sm"
-                      disabled={isLoading}
-                      onClick={() => onRequestChange(content.exampleRequest)}
-                    >
-                      {copy.input.useExample}
-                    </button>
-                    <span className="text-[0.6875rem] tabular-nums text-text-secondary sm:text-xs">
-                      {request.length.toLocaleString()} /{' '}
-                      {MAX_REQUEST_LENGTH.toLocaleString()}
-                    </span>
-                  </div>
+                <div className="input-page__request-actions flex items-center justify-between gap-2 border-t p-2 sm:gap-3 sm:p-3">
+                  <button
+                    type="button"
+                    className="input-page__example h-9 shrink-0 whitespace-nowrap rounded-md px-2 text-xs font-medium disabled:cursor-not-allowed sm:h-10 sm:rounded-lg sm:px-3 sm:text-sm"
+                    disabled={isLoading}
+                    onClick={() => onRequestChange(content.exampleRequest)}
+                  >
+                    {copy.input.useExample}
+                  </button>
 
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                    <fieldset
-                      className="input-page__role-selector flex h-9 min-w-0 items-center gap-1 rounded-md p-1 sm:h-10 sm:rounded-lg"
-                      disabled={isLoading}
-                    >
-                      <legend className="sr-only">
-                        {copy.input.roleLabel}
-                      </legend>
-                      <span
-                        className="hidden px-2 text-xs text-text-secondary sm:block"
-                        aria-hidden="true"
-                      >
-                        {copy.input.roleLabel}
-                      </span>
-
-                      {(['freelancer', 'client'] as const).map((role) => (
-                        <label
-                          key={role}
-                          className="input-page__role-option flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center rounded px-2 text-[0.6875rem] font-medium capitalize sm:h-8 sm:flex-none sm:rounded-md sm:px-3 sm:text-xs"
-                          data-selected={requesterRole === role}
-                        >
-                          <input
-                            type="radio"
-                            className="sr-only"
-                            name="requesterRole"
-                            value={role}
-                            checked={requesterRole === role}
-                            onChange={() => onRequesterRoleChange(role)}
-                          />
-                          {copy.input[role]}
-                        </label>
-                      ))}
-                    </fieldset>
-
-                    <Button
-                      type="submit"
-                      className="input-page__submit h-9 w-auto rounded-md px-3 text-xs sm:h-10 sm:rounded-lg sm:px-5 sm:text-sm"
-                      disabled={!canSubmit}
-                      aria-busy={isLoading}
-                    >
-                      {isLoading ? (
-                        <>
-                          <LoaderCircle
-                            aria-hidden="true"
-                            className="animate-spin"
-                          />
-                          {content.loadingLabel}
-                        </>
-                      ) : (
-                        <>
-                          {content.buttonLabel}
-                          <ArrowRight
-                            aria-hidden="true"
-                            className="hidden sm:block"
-                          />
-                        </>
-                      )}
-                    </Button>
-                  </div>
+                  <Button
+                    type="submit"
+                    className="input-page__submit h-9 w-auto min-w-0 whitespace-nowrap rounded-md px-3 text-xs sm:h-10 sm:rounded-lg sm:px-5 sm:text-sm"
+                    disabled={!canSubmit}
+                    aria-busy={isLoading}
+                  >
+                    {isLoading ? (
+                      <>
+                        <LoaderCircle
+                          aria-hidden="true"
+                          className="animate-spin"
+                        />
+                        {content.loadingLabel}
+                      </>
+                    ) : (
+                      <>
+                        {content.buttonLabel}
+                        <ArrowRight
+                          aria-hidden="true"
+                          className="hidden sm:block"
+                        />
+                      </>
+                    )}
+                  </Button>
                 </div>
               </div>
             </div>

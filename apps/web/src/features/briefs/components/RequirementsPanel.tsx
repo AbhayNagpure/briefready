@@ -1,5 +1,12 @@
-import { ChevronDown } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ChevronDown,
+  CircleCheck,
+  CircleDashed,
+  CircleHelp,
+  Maximize2,
+  Minimize2,
+} from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { TO_BE_CONFIRMED, type Requirement } from '../../../lib/briefs-api';
 import { uiCopy, type ContentLanguage } from '../../../lib/language';
@@ -35,44 +42,129 @@ export function RequirementsPanel({
   requirements,
 }: RequirementsPanelProps) {
   const copy = uiCopy[language].requirements;
-  const [openGroups, setOpenGroups] = useState<ReadonlySet<RequirementStatus>>(
-    () => new Set(['confirmed']),
-  );
+  const [closedGroups, setClosedGroups] = useState<
+    ReadonlySet<RequirementStatus>
+  >(() => new Set());
   const [openEvidence, setOpenEvidence] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const requirementGroups = [
-    {
-      status: 'confirmed',
-      label: copy.confirmed,
-      dotClassName: 'bg-positive',
-      countClassName: 'text-positive',
-    },
-    {
-      status: 'unclear',
-      label: copy.unclear,
-      dotClassName: 'bg-caution',
-      countClassName: 'text-caution',
-    },
-    {
-      status: 'missing',
-      label: copy.missing,
-      dotClassName: 'bg-text-muted',
-      countClassName: 'text-text-muted',
-    },
-  ] as const;
+  const [isOriginalRequestExpanded, setIsOriginalRequestExpanded] =
+    useState(false);
+  const [canExpandOriginalRequest, setCanExpandOriginalRequest] =
+    useState(false);
+  const originalRequestContentRef = useRef<HTMLDivElement>(null);
+  const originalRequestContentId = useId();
+
+  useLayoutEffect(() => {
+    if (isOriginalRequestExpanded) {
+      return;
+    }
+
+    const content = originalRequestContentRef.current;
+    if (!content) {
+      return;
+    }
+
+    const measureOverflow = () => {
+      setCanExpandOriginalRequest(
+        content.scrollHeight > content.clientHeight + 1,
+      );
+    };
+
+    measureOverflow();
+    const observer = new ResizeObserver(measureOverflow);
+    observer.observe(content);
+
+    return () => observer.disconnect();
+  }, [isOriginalRequestExpanded, originalRequest]);
+
+  const toggleOriginalRequest = () => {
+    if (isOriginalRequestExpanded) {
+      originalRequestContentRef.current?.scrollTo({ top: 0 });
+    }
+
+    setIsOriginalRequestExpanded((current) => !current);
+  };
+  const requirementGroups = (
+    [
+      {
+        status: 'confirmed',
+        label: copy.confirmed,
+        Icon: CircleCheck,
+        iconClassName: 'text-positive',
+        countClassName: 'bg-positive/10 text-positive',
+        segmentClassName: 'bg-positive',
+      },
+      {
+        status: 'unclear',
+        label: copy.unclear,
+        Icon: CircleHelp,
+        iconClassName: 'text-caution',
+        countClassName: 'bg-caution/10 text-caution',
+        segmentClassName: 'bg-caution',
+      },
+      {
+        status: 'missing',
+        label: copy.missing,
+        Icon: CircleDashed,
+        iconClassName: 'text-text-muted',
+        countClassName: 'bg-text-muted/10 text-text-muted',
+        segmentClassName: 'bg-text-muted',
+      },
+    ] as const
+  ).map((group) => ({
+    ...group,
+    requirements: requirements.filter(
+      (requirement) => requirement.status === group.status,
+    ),
+  }));
 
   return (
     <aside className="min-w-0 rounded-xl border border-border bg-surface lg:col-start-1 lg:row-start-1">
-      <div className="space-y-8 px-6 py-8 sm:px-8 lg:px-6 xl:px-8">
+      <div className="space-y-6 px-5 py-6 sm:px-6">
         <section aria-labelledby="original-request-heading">
           <h2 id="original-request-heading" className="text-base font-medium">
             {copy.originalRequest}
           </h2>
-          <div className="mt-3 rounded-lg border border-border bg-background px-4 py-3">
-            <p className="whitespace-pre-wrap text-sm leading-6 text-text-secondary">
-              {originalRequest}
-            </p>
+          <div
+            className="original-request-preview mt-3 min-w-0 rounded-lg border border-border bg-background"
+            data-expanded={isOriginalRequestExpanded}
+          >
+            <div
+              ref={originalRequestContentRef}
+              id={originalRequestContentId}
+              className={`original-request-preview__content px-4 py-3 ${canExpandOriginalRequest ? 'pb-12 pr-12' : ''}`}
+            >
+              <p className="break-words whitespace-pre-wrap text-sm leading-6 text-text-secondary">
+                {originalRequest}
+              </p>
+            </div>
+
+            {canExpandOriginalRequest ? (
+              <button
+                type="button"
+                className="original-request-preview__toggle"
+                aria-controls={originalRequestContentId}
+                aria-expanded={isOriginalRequestExpanded}
+                aria-label={
+                  isOriginalRequestExpanded
+                    ? copy.collapseOriginalRequest
+                    : copy.expandOriginalRequest
+                }
+                title={
+                  isOriginalRequestExpanded
+                    ? copy.collapseOriginalRequest
+                    : copy.expandOriginalRequest
+                }
+                onClick={toggleOriginalRequest}
+              >
+                {isOriginalRequestExpanded ? (
+                  <Minimize2 aria-hidden="true" />
+                ) : (
+                  <Maximize2 aria-hidden="true" />
+                )}
+              </button>
+            ) : null}
           </div>
         </section>
 
@@ -81,64 +173,85 @@ export function RequirementsPanel({
             {copy.understood}
           </h2>
 
-          <div className="mt-3 border-y border-border">
+          <div
+            className="mt-4 flex h-1.5 overflow-hidden rounded-full bg-surface-subtle"
+            role="img"
+            aria-label={requirementGroups
+              .map((group) => `${group.label}: ${group.requirements.length}`)
+              .join(', ')}
+          >
+            {requirementGroups.map((group) =>
+              group.requirements.length > 0 ? (
+                <span
+                  key={group.status}
+                  className={group.segmentClassName}
+                  style={{ flexGrow: group.requirements.length }}
+                />
+              ) : null,
+            )}
+          </div>
+
+          <div className="mt-3 space-y-1">
             {requirementGroups.map((group) => {
-              const groupedRequirements = requirements.filter(
-                (requirement) => requirement.status === group.status,
-              );
-              const isGroupOpen = openGroups.has(group.status);
+              const { Icon, requirements: groupedRequirements } = group;
+              const hasRequirements = groupedRequirements.length > 0;
+              const isGroupOpen =
+                hasRequirements && !closedGroups.has(group.status);
               const groupRegionId = `requirements-${group.status}`;
 
               return (
                 <div
                   key={group.status}
-                  className="requirement-group border-b border-border last:border-b-0"
+                  className="requirement-group"
+                  data-disabled={!hasRequirements}
                 >
                   <button
                     type="button"
-                    className="flex w-full items-center gap-3 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
-                    aria-expanded={isGroupOpen}
-                    aria-controls={groupRegionId}
+                    className="requirement-group__trigger flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset disabled:cursor-default"
+                    aria-expanded={hasRequirements ? isGroupOpen : undefined}
+                    aria-controls={hasRequirements ? groupRegionId : undefined}
+                    disabled={!hasRequirements}
                     onClick={() =>
-                      setOpenGroups((currentGroups) =>
+                      setClosedGroups((currentGroups) =>
                         toggleSetValue(currentGroups, group.status),
                       )
                     }
                   >
-                    <span
+                    <Icon
                       aria-hidden="true"
-                      className={`size-2 shrink-0 rounded-sm ${group.dotClassName}`}
+                      className={`size-[1.125rem] shrink-0 ${group.iconClassName}`}
+                      strokeWidth={1.6}
                     />
                     <span className="min-w-0 flex-1 text-sm font-medium">
                       {group.label}
                     </span>
                     <span
-                      className={`text-xs tabular-nums ${group.countClassName}`}
+                      className={`inline-flex min-w-6 items-center justify-center rounded-md px-1.5 py-0.5 text-[0.6875rem] font-medium tabular-nums ${group.countClassName}`}
                     >
                       {groupedRequirements.length}
                     </span>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className="requirement-chevron size-4 shrink-0 text-text-muted"
-                      data-open={isGroupOpen}
-                      strokeWidth={1.5}
-                    />
+                    {hasRequirements ? (
+                      <ChevronDown
+                        aria-hidden="true"
+                        className="requirement-chevron size-4 shrink-0 text-text-muted"
+                        data-open={isGroupOpen}
+                        strokeWidth={1.5}
+                      />
+                    ) : (
+                      <span aria-hidden="true" className="size-4" />
+                    )}
                   </button>
 
-                  <div
-                    id={groupRegionId}
-                    className="requirement-collapse"
-                    data-open={isGroupOpen}
-                    aria-hidden={!isGroupOpen}
-                    inert={!isGroupOpen}
-                  >
-                    <div className="requirement-collapse__inner">
-                      {groupedRequirements.length === 0 ? (
-                        <p className="border-t border-border py-4 pl-5 text-sm text-text-muted">
-                          {copy.empty}
-                        </p>
-                      ) : (
-                        <div className="border-t border-border pl-5">
+                  {hasRequirements ? (
+                    <div
+                      id={groupRegionId}
+                      className="requirement-collapse"
+                      data-open={isGroupOpen}
+                      aria-hidden={!isGroupOpen}
+                      inert={!isGroupOpen}
+                    >
+                      <div className="requirement-collapse__inner">
+                        <div className="space-y-4 px-3 pb-4 pl-10 pt-2">
                           {groupedRequirements.map((requirement) => {
                             const isEvidenceOpen = openEvidence.has(
                               requirement.id,
@@ -146,14 +259,11 @@ export function RequirementsPanel({
                             const evidenceRegionId = `${requirement.id}-evidence`;
 
                             return (
-                              <article
-                                key={requirement.id}
-                                className="border-b border-border py-4 last:border-b-0"
-                              >
+                              <article key={requirement.id} className="min-w-0">
                                 <h4 className="text-sm font-medium">
                                   {requirement.label}
                                 </h4>
-                                <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-text-secondary">
+                                <p className="mt-1 break-words whitespace-pre-wrap text-sm leading-6 text-text-secondary">
                                   {requirement.value === TO_BE_CONFIRMED
                                     ? uiCopy[contentLanguage].requirements
                                         .pendingValue
@@ -208,7 +318,7 @@ export function RequirementsPanel({
                                                     ? copy.originalSource
                                                     : copy.answerSource}
                                                 </figcaption>
-                                                <blockquote className="mt-1 text-sm leading-5 text-foreground">
+                                                <blockquote className="mt-1 break-words text-sm leading-5 text-foreground">
                                                   “{item.excerpt}”
                                                 </blockquote>
                                               </figure>
@@ -223,9 +333,9 @@ export function RequirementsPanel({
                             );
                           })}
                         </div>
-                      )}
+                      </div>
                     </div>
-                  </div>
+                  ) : null}
                 </div>
               );
             })}

@@ -1,4 +1,5 @@
 import { Moon, RotateCcw, Sun } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Button } from '../../../components/ui/Button';
 import { uiCopy, type ContentLanguage } from '../../../lib/language';
@@ -10,6 +11,7 @@ type BriefReadyHeaderProps = {
   onLanguageChange: (language: ContentLanguage) => void;
   onStartNew?: () => void;
   onThemeToggle: () => void;
+  startNewConfirmation?: ReactNode;
   theme: Theme;
 };
 
@@ -19,6 +21,7 @@ export function BriefReadyHeader({
   onLanguageChange,
   onStartNew,
   onThemeToggle,
+  startNewConfirmation,
   theme,
 }: BriefReadyHeaderProps) {
   const copy = uiCopy[language];
@@ -26,7 +29,7 @@ export function BriefReadyHeader({
   if (appearance === 'input') {
     return (
       <header className="bg-transparent">
-        <div className="mx-auto flex h-16 w-full max-w-screen-xl items-center justify-between px-5 sm:px-8">
+        <div className="mx-auto flex h-16 w-full max-w-[760px] items-center justify-between px-4 sm:px-8">
           <span
             className="text-xl font-semibold leading-none tracking-[-0.025em] text-foreground sm:text-2xl"
             aria-label="BriefReady"
@@ -37,10 +40,13 @@ export function BriefReadyHeader({
           <div className="flex items-center gap-2">
             <LanguageSelector language={language} onChange={onLanguageChange} />
             {onStartNew ? (
-              <Button variant="secondary" onClick={onStartNew}>
-                <RotateCcw aria-hidden="true" />
-                {copy.header.newBrief}
-              </Button>
+              <div className="relative">
+                <Button variant="secondary" onClick={onStartNew}>
+                  <RotateCcw aria-hidden="true" />
+                  {copy.header.newBrief}
+                </Button>
+                {startNewConfirmation}
+              </div>
             ) : null}
 
             <ThemeToggle
@@ -55,7 +61,7 @@ export function BriefReadyHeader({
   }
 
   return (
-    <header className="sticky top-0 z-10 border-b border-border bg-background">
+    <header className="sticky top-0 z-40 border-b border-border bg-background">
       <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between px-5 sm:px-8">
         <span
           className="text-xl font-semibold leading-none tracking-[-0.025em]"
@@ -67,10 +73,18 @@ export function BriefReadyHeader({
         <div className="flex items-center gap-2">
           <LanguageSelector language={language} onChange={onLanguageChange} />
           {onStartNew ? (
-            <Button className="h-9" variant="secondary" onClick={onStartNew}>
-              <RotateCcw aria-hidden="true" />
-              {copy.header.newBrief}
-            </Button>
+            <div className="relative">
+              <Button
+                className="h-9 px-3 sm:px-4"
+                variant="secondary"
+                aria-label={copy.header.newBrief}
+                onClick={onStartNew}
+              >
+                <RotateCcw aria-hidden="true" />
+                <span className="hidden sm:inline">{copy.header.newBrief}</span>
+              </Button>
+              {startNewConfirmation}
+            </div>
           ) : null}
           <ThemeToggle
             language={language}

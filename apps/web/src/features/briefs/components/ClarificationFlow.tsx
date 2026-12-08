@@ -137,10 +137,10 @@ export function ClarificationFlow({
               <li key={question.id} className="py-4">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-sm leading-6 text-text-secondary">
+                    <p className="break-words text-sm leading-6 text-text-secondary">
                       {question.question}
                     </p>
-                    <p className="mt-1 whitespace-pre-wrap text-sm font-medium leading-6">
+                    <p className="mt-1 break-words whitespace-pre-wrap text-sm font-medium leading-6">
                       {response?.status === 'answered'
                         ? response.answer
                         : copy.skipped}
@@ -225,7 +225,7 @@ export function ClarificationFlow({
           </p>
           <h3
             id="clarification-question-heading"
-            className="mt-2 max-w-xl text-lg font-medium leading-7"
+            className="mt-2 max-w-xl break-words text-lg font-medium leading-7"
           >
             {currentQuestion.question}
           </h3>
@@ -291,7 +291,7 @@ export function ClarificationFlow({
                 >
                   <Check className="size-3" strokeWidth={2} />
                 </span>
-                <span className="min-w-0">
+                <span className="min-w-0 break-words">
                   <span className="block font-medium text-foreground">
                     {option.label}
                   </span>

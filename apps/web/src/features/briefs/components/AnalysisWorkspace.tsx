@@ -49,9 +49,20 @@ export function AnalysisWorkspace({
         onLanguageChange={onLanguageChange}
         onStartNew={handleStartNew}
         onThemeToggle={onThemeToggle}
+        startNewConfirmation={
+          <DiscardChangesDialog
+            isOpen={isDiscardDialogOpen}
+            language={language}
+            onCancel={() => setIsDiscardDialogOpen(false)}
+            onConfirm={() => {
+              setIsDiscardDialogOpen(false);
+              onStartNew();
+            }}
+          />
+        }
         theme={theme}
       />
-      <main className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(19rem,0.72fr)_minmax(0,1.28fr)] lg:px-8 lg:py-8">
+      <main className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-5 px-4 py-5 sm:px-6 sm:py-6 lg:grid-cols-[minmax(19rem,0.72fr)_minmax(0,1.28fr)] lg:px-6">
         <OutputEditor
           analysis={analysis}
           clarificationError={clarificationError}
@@ -67,15 +78,6 @@ export function AnalysisWorkspace({
           requirements={analysis.requirements}
         />
       </main>
-      <DiscardChangesDialog
-        isOpen={isDiscardDialogOpen}
-        language={language}
-        onCancel={() => setIsDiscardDialogOpen(false)}
-        onConfirm={() => {
-          setIsDiscardDialogOpen(false);
-          onStartNew();
-        }}
-      />
     </div>
   );
 }

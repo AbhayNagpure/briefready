@@ -1,6 +1,5 @@
 import {
   analyzeResponseSchema,
-  MAX_REQUEST_LENGTH,
   type AnalyzeResponse,
 } from '../../../api/src/contracts/http/analyze.js';
 import type { ContentLanguage } from '../../../api/src/contracts/http/common.js';
@@ -15,7 +14,7 @@ import {
   type ClientAnswerRecord,
 } from '../../../api/src/contracts/http/clarify.js';
 
-export { MAX_CLIENT_ANSWER_LENGTH, MAX_REQUEST_LENGTH, TO_BE_CONFIRMED };
+export { MAX_CLIENT_ANSWER_LENGTH, TO_BE_CONFIRMED };
 export type { AnalyzeResponse };
 export type { ContentLanguage };
 export type {

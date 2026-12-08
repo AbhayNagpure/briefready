@@ -24,11 +24,18 @@ describe('language preferences', () => {
     expect(uiCopy.hinglish.requirements.pendingValue).toBe(
       'Baad mein decide karna hai',
     );
-    expect(uiCopy.english.output.groupProgress(2, 1)).toBe('2 ready · 1 open');
+    expect(uiCopy.english.output.answerQuestions()).toBe('Answer questions');
+    expect(uiCopy.hinglish.output.answerQuestions()).toBe(
+      'Questions ka answer dein',
+    );
+    expect(uiCopy.english.output.groupProgress(2, 3)).toBe('2 of 3 ready');
+    expect(uiCopy.hinglish.output.groupProgress(2, 3)).toBe(
+      '3 mein se 2 ready',
+    );
     expect(uiCopy.hinglish.clarification.writeOwnAnswer).toBe(
       'Apna answer likhein',
     );
-    expect(uiCopy.english.dialog.keepEditing).toBe('Stay here');
-    expect(uiCopy.hinglish.dialog.keepEditing).toBe('Yahin rahein');
+    expect(uiCopy.english.dialog.keepEditing).toBe('Keep brief');
+    expect(uiCopy.hinglish.dialog.keepEditing).toBe('Brief rakhein');
   });
 });

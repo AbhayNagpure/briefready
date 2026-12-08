@@ -1,6 +1,10 @@
 import {
   Check,
-  Clipboard,
+  CheckCircle2,
+  ChevronDown,
+  CircleDashed,
+  CircleHelp,
+  Copy as CopyIcon,
   FileText,
   ListChecks,
   MessageCircleQuestion,
@@ -87,9 +91,21 @@ export function OutputEditor({
     icon: typeof FileText;
   }>;
   const statusPresentation = {
-    confirmed: { className: 'text-positive', label: copy.output.ready },
-    unclear: { className: 'text-caution', label: copy.output.unclear },
-    missing: { className: 'text-text-muted', label: copy.output.missing },
+    confirmed: {
+      className: 'text-positive',
+      icon: CheckCircle2,
+      label: copy.output.ready,
+    },
+    unclear: {
+      className: 'text-caution',
+      icon: CircleHelp,
+      label: copy.output.unclear,
+    },
+    missing: {
+      className: 'text-text-muted',
+      icon: CircleDashed,
+      label: copy.output.missing,
+    },
   } as const;
   const resultCopy = uiCopy[analysis.language];
   const briefFieldGroups = briefFieldGroupsFor(language);
@@ -99,6 +115,9 @@ export function OutputEditor({
   const [isClarificationClosing, setIsClarificationClosing] = useState(false);
   const [editingBriefField, setEditingBriefField] =
     useState<BriefFieldKey | null>(null);
+  const [collapsedBriefGroups, setCollapsedBriefGroups] = useState<
+    ReadonlySet<number>
+  >(() => new Set());
   const currentQuestions = analysis.clarificationQuestions;
 
   const sectionText = () => {
@@ -139,36 +158,100 @@ export function OutputEditor({
     setIsClarificationClosing(true);
   };
 
+  const toggleBriefGroup = (groupIndex: number) => {
+    setCollapsedBriefGroups((currentGroups) => {
+      const nextGroups = new Set(currentGroups);
+
+      if (nextGroups.has(groupIndex)) {
+        nextGroups.delete(groupIndex);
+      } else {
+        nextGroups.add(groupIndex);
+      }
+
+      return nextGroups;
+    });
+  };
+
   return (
     <section
-      className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface lg:col-start-2 lg:row-start-1"
+      className="min-w-0 rounded-xl border border-border bg-surface lg:col-start-2 lg:row-start-1"
       aria-labelledby="output-heading"
     >
-      <div className="px-6 py-8 sm:px-8 lg:px-8 xl:px-12">
-        <div className="flex flex-col justify-between gap-5 border-b border-border pb-4 sm:flex-row sm:items-center">
-          <h2 id="output-heading" className="text-xl font-medium">
-            {copy.workspace.title}
-          </h2>
-          {!isClarificationOpen ? (
-            <div className="flex flex-wrap gap-2">
-              {currentQuestions.length > 0 ? (
-                <Button onClick={openClarification} disabled={isClarifying}>
-                  <MessageCircleQuestion aria-hidden="true" />
-                  {copy.output.answerQuestions(currentQuestions.length)}
+      <div className="p-5 sm:p-6">
+        <div className="output-editor__toolbar sticky top-16 z-20 -mx-5 -mt-5 bg-surface px-5 pt-5 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <h2 id="output-heading" className="text-lg font-semibold">
+              {copy.workspace.title}
+            </h2>
+            {!isClarificationOpen ? (
+              <div className="flex flex-wrap gap-2">
+                {currentQuestions.length > 0 ? (
+                  <Button
+                    className="min-h-11 rounded-lg px-4"
+                    onClick={openClarification}
+                    disabled={isClarifying}
+                  >
+                    {copy.output.answerQuestions()}
+                  </Button>
+                ) : null}
+                <Button
+                  className="size-11 min-h-11 min-w-11 rounded-lg p-0"
+                  variant="secondary"
+                  aria-label={
+                    copyStatus === 'copied'
+                      ? copy.output.copied
+                      : copy.output.copy
+                  }
+                  title={
+                    copyStatus === 'copied'
+                      ? copy.output.copied
+                      : copy.output.copy
+                  }
+                  onClick={() => void copySection()}
+                >
+                  {copyStatus === 'copied' ? (
+                    <Check aria-hidden="true" />
+                  ) : (
+                    <CopyIcon aria-hidden="true" />
+                  )}
                 </Button>
-              ) : null}
-              <Button variant="secondary" onClick={() => void copySection()}>
-                {copyStatus === 'copied' ? (
-                  <Check aria-hidden="true" />
-                ) : (
-                  <Clipboard aria-hidden="true" />
-                )}
-                {copyStatus === 'copied'
-                  ? copy.output.copied
-                  : copy.output.copy}
-              </Button>
+              </div>
+            ) : null}
+          </div>
+
+          {!isClarificationOpen ? (
+            <div
+              className="mt-3 flex gap-1 overflow-x-auto border-b border-border"
+              role="tablist"
+              aria-label={copy.output.sectionsLabel}
+            >
+              {sections.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  id={`${id}-tab`}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSection === id}
+                  aria-controls={`${id}-panel`}
+                  className={`flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors duration-150 ${
+                    activeSection === id
+                      ? 'border-accent text-foreground'
+                      : 'border-transparent text-text-secondary hover:border-border-strong hover:text-foreground'
+                  }`}
+                  onClick={() => selectSection(id)}
+                >
+                  <Icon
+                    aria-hidden="true"
+                    className="size-4"
+                    strokeWidth={1.5}
+                  />
+                  {label}
+                </button>
+              ))}
             </div>
-          ) : null}
+          ) : (
+            <div className="mt-4 border-b border-border" />
+          )}
         </div>
 
         {analysis.language !== language ? (
@@ -210,32 +293,6 @@ export function OutputEditor({
         ) : null}
 
         <div className={isClarificationOpen ? 'hidden' : undefined}>
-          <div
-            className="mt-6 flex gap-1 overflow-x-auto border-b border-border"
-            role="tablist"
-            aria-label={copy.output.sectionsLabel}
-          >
-            {sections.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                id={`${id}-tab`}
-                type="button"
-                role="tab"
-                aria-selected={activeSection === id}
-                aria-controls={`${id}-panel`}
-                className={`flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors duration-150 ${
-                  activeSection === id
-                    ? 'border-accent text-foreground'
-                    : 'border-transparent text-text-secondary hover:border-border-strong hover:text-foreground'
-                }`}
-                onClick={() => selectSection(id)}
-              >
-                <Icon aria-hidden="true" className="size-4" strokeWidth={1.5} />
-                {label}
-              </button>
-            ))}
-          </div>
-
           <p className="sr-only" aria-live="polite">
             {copyStatus === 'copied'
               ? copy.output.copiedAnnouncement
@@ -252,213 +309,259 @@ export function OutputEditor({
 
           {activeSection === 'brief' ? (
             <div id="brief-panel" role="tabpanel" aria-labelledby="brief-tab">
-              {briefFieldGroups.map((group, groupIndex) => (
-                <section
-                  key={group.label}
-                  aria-labelledby={`brief-group-${groupIndex}`}
-                  className="pt-6"
-                >
-                  <div className="mb-3 flex items-baseline justify-between gap-4 px-1">
-                    <h3
-                      id={`brief-group-${groupIndex}`}
-                      className="text-base font-medium"
+              {briefFieldGroups.map((group, groupIndex) => {
+                const isOpen = !collapsedBriefGroups.has(groupIndex);
+                const confirmedCount = group.fields.filter(
+                  ([key]) => analysis.brief[key].status === 'confirmed',
+                ).length;
+                const groupContentId = `brief-group-${groupIndex}-content`;
+
+                return (
+                  <section
+                    key={group.label}
+                    aria-labelledby={`brief-group-${groupIndex}`}
+                    className="pt-4"
+                  >
+                    <button
+                      type="button"
+                      className="output-editor__group-trigger flex min-h-10 w-full items-center justify-between gap-4 rounded-md px-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                      aria-expanded={isOpen}
+                      aria-controls={groupContentId}
+                      onClick={() => toggleBriefGroup(groupIndex)}
                     >
-                      {group.label}
-                    </h3>
-                    <p className="text-xs tabular-nums text-text-muted">
-                      {copy.output.groupProgress(
-                        group.fields.filter(
-                          ([key]) => analysis.brief[key].status === 'confirmed',
-                        ).length,
-                        group.fields.filter(
-                          ([key]) => analysis.brief[key].status !== 'confirmed',
-                        ).length,
-                      )}
-                    </p>
-                  </div>
-                  <dl className="overflow-hidden rounded-xl border border-border bg-background">
-                    {group.fields.map(([key, label]) => {
-                      const field = analysis.brief[key];
-                      const isEditing = editingBriefField === key;
-                      const value = editor.briefValues[key];
-
-                      return (
-                        <div
-                          key={key}
-                          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 border-b border-border px-4 py-4 last:border-b-0 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:px-5 sm:py-5"
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <ChevronDown
+                          aria-hidden="true"
+                          className="output-editor__group-chevron size-4 shrink-0 text-text-secondary"
+                          data-open={isOpen}
+                          strokeWidth={1.5}
+                        />
+                        <span
+                          id={`brief-group-${groupIndex}`}
+                          className="truncate text-base font-semibold"
                         >
-                          <dt className="min-w-0 text-sm font-medium sm:pt-0.5">
-                            {isEditing ? (
-                              <label htmlFor={`brief-${key}`}>{label}</label>
-                            ) : (
-                              label
-                            )}
-                            <span className="mt-1.5 flex items-center gap-2 text-xs font-normal">
-                              <span
-                                aria-hidden="true"
-                                className={`size-1.5 shrink-0 rounded-sm ${
-                                  field.status === 'confirmed'
-                                    ? 'bg-positive'
-                                    : field.status === 'unclear'
-                                      ? 'bg-caution'
-                                      : 'bg-text-muted'
-                                }`}
-                              />
-                              <span
-                                className={
-                                  statusPresentation[field.status].className
-                                }
+                          {group.label}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-xs tabular-nums text-text-secondary">
+                        {copy.output.groupProgress(
+                          confirmedCount,
+                          group.fields.length,
+                        )}
+                      </span>
+                    </button>
+
+                    <div
+                      id={groupContentId}
+                      className="output-editor__group-collapse"
+                      data-open={isOpen}
+                      aria-hidden={!isOpen}
+                    >
+                      <div
+                        className="output-editor__group-collapse-inner"
+                        inert={!isOpen}
+                      >
+                        <dl className="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border bg-background">
+                          {group.fields.map(([key, label]) => {
+                            const field = analysis.brief[key];
+                            const isEditing = editingBriefField === key;
+                            const value = editor.briefValues[key];
+                            const status = statusPresentation[field.status];
+                            const StatusIcon = status.icon;
+                            const hasDisplayValue =
+                              value.trim().length > 0 &&
+                              value.trim() !==
+                                resultCopy.requirements.pendingValue;
+
+                            return (
+                              <div
+                                key={key}
+                                className="grid min-h-14 sm:grid-cols-[10rem_minmax(0,1fr)]"
                               >
-                                {statusPresentation[field.status].label}
-                              </span>
-                            </span>
-                          </dt>
-                          <dd className="col-span-2 min-w-0 text-sm leading-6 sm:col-span-1 sm:col-start-2 sm:row-start-1">
-                            {isEditing ? (
-                              <AutoResizeTextarea
-                                id={`brief-${key}`}
-                                autoFocus
-                                className="output-editor__field"
-                                textareaSize="compact"
-                                value={editor.briefValues[key]}
-                                onChange={(event) => {
-                                  markEdited();
-                                  editor.updateBriefField(
-                                    key,
-                                    event.target.value,
-                                  );
-                                }}
-                                onKeyDown={(event) => {
-                                  if (event.key === 'Escape') {
-                                    setEditingBriefField(null);
-                                  }
-                                }}
-                              />
-                            ) : field.status === 'missing' ? (
-                              <span className="text-text-muted">
-                                {resultCopy.output.notDecided}
-                              </span>
-                            ) : (
-                              <span className="block text-foreground">
-                                {value.split('\n').map((line, lineIndex) => {
-                                  const trimmedLine = line.trim();
-
-                                  if (trimmedLine.length === 0) {
-                                    return (
-                                      <span
-                                        key={`${key}-space-${lineIndex}`}
-                                        aria-hidden="true"
-                                        className="block h-2"
+                                <dt className="flex min-h-8 min-w-0 items-center justify-between gap-3 px-4 pt-3 text-sm font-medium sm:min-h-14 sm:flex-col sm:items-start sm:justify-center sm:gap-0 sm:py-2">
+                                  {isEditing ? (
+                                    <label htmlFor={`brief-${key}`}>
+                                      {label}
+                                    </label>
+                                  ) : (
+                                    label
+                                  )}
+                                  <span
+                                    className={`flex shrink-0 items-center gap-1.5 text-xs font-normal sm:mt-0.5 ${status.className}`}
+                                  >
+                                    <StatusIcon
+                                      aria-hidden="true"
+                                      className="size-3.5 shrink-0"
+                                      strokeWidth={1.5}
+                                    />
+                                    {status.label}
+                                  </span>
+                                </dt>
+                                <dd className="min-w-0 break-words text-sm leading-6 sm:col-start-2 sm:row-start-1">
+                                  {isEditing ? (
+                                    <div className="flex min-h-14 items-start gap-2 p-2">
+                                      <AutoResizeTextarea
+                                        id={`brief-${key}`}
+                                        autoFocus
+                                        className="output-editor__field"
+                                        textareaSize="compact"
+                                        value={editor.briefValues[key]}
+                                        onChange={(event) => {
+                                          markEdited();
+                                          editor.updateBriefField(
+                                            key,
+                                            event.target.value,
+                                          );
+                                        }}
+                                        onKeyDown={(event) => {
+                                          if (event.key === 'Escape') {
+                                            setEditingBriefField(null);
+                                          }
+                                        }}
                                       />
-                                    );
-                                  }
-
-                                  if (trimmedLine.endsWith(':')) {
-                                    return (
-                                      <span
-                                        key={`${key}-heading-${lineIndex}`}
-                                        className="mt-2 block text-xs font-medium text-text-secondary first:mt-0"
+                                      <button
+                                        type="button"
+                                        className="inline-flex size-10 shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                        aria-label={copy.output.finishEditing(
+                                          label,
+                                        )}
+                                        title={copy.output.done}
+                                        onClick={() =>
+                                          setEditingBriefField(null)
+                                        }
                                       >
-                                        {trimmedLine.slice(0, -1)}
-                                      </span>
-                                    );
-                                  }
+                                        <Check
+                                          aria-hidden="true"
+                                          className="size-4"
+                                          strokeWidth={1.5}
+                                        />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="group/value grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-4 pb-3 pt-1 text-left text-foreground transition-colors hover:bg-surface-subtle focus-visible:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:min-h-14 sm:items-center sm:py-2.5"
+                                      aria-label={copy.output.editField(label)}
+                                      title={copy.output.edit}
+                                      onClick={() => setEditingBriefField(key)}
+                                    >
+                                      {hasDisplayValue ? (
+                                        <span className="block min-w-0">
+                                          {value
+                                            .split('\n')
+                                            .map((line, lineIndex) => {
+                                              const trimmedLine = line.trim();
 
-                                  if (trimmedLine.startsWith('- ')) {
-                                    return (
-                                      <span
-                                        key={`${key}-item-${lineIndex}`}
-                                        className="flex gap-2"
-                                      >
+                                              if (trimmedLine.length === 0) {
+                                                return (
+                                                  <span
+                                                    key={`${key}-space-${lineIndex}`}
+                                                    aria-hidden="true"
+                                                    className="block h-2"
+                                                  />
+                                                );
+                                              }
+
+                                              if (trimmedLine.endsWith(':')) {
+                                                return (
+                                                  <span
+                                                    key={`${key}-heading-${lineIndex}`}
+                                                    className="mt-2 block text-xs font-medium text-text-secondary first:mt-0"
+                                                  >
+                                                    {trimmedLine.slice(0, -1)}
+                                                  </span>
+                                                );
+                                              }
+
+                                              if (
+                                                trimmedLine.startsWith('- ')
+                                              ) {
+                                                return (
+                                                  <span
+                                                    key={`${key}-item-${lineIndex}`}
+                                                    className="flex gap-2"
+                                                  >
+                                                    <span
+                                                      aria-hidden="true"
+                                                      className="text-text-muted"
+                                                    >
+                                                      —
+                                                    </span>
+                                                    <span>
+                                                      {trimmedLine.slice(2)}
+                                                    </span>
+                                                  </span>
+                                                );
+                                              }
+
+                                              const separatorIndex =
+                                                trimmedLine.indexOf(': ');
+                                              if (separatorIndex > 0) {
+                                                const heading =
+                                                  trimmedLine.slice(
+                                                    0,
+                                                    separatorIndex,
+                                                  );
+                                                const content =
+                                                  trimmedLine.slice(
+                                                    separatorIndex + 2,
+                                                  );
+
+                                                return (
+                                                  <span
+                                                    key={`${key}-detail-${lineIndex}`}
+                                                    className="mt-2 block first:mt-0"
+                                                  >
+                                                    <span className="block text-xs font-medium text-text-secondary">
+                                                      {heading}
+                                                    </span>
+                                                    <span className="block">
+                                                      {content ===
+                                                      resultCopy.requirements
+                                                        .pendingValue
+                                                        ? resultCopy.output
+                                                            .notDecided
+                                                        : content}
+                                                    </span>
+                                                  </span>
+                                                );
+                                              }
+
+                                              return (
+                                                <span
+                                                  key={`${key}-line-${lineIndex}`}
+                                                  className="block"
+                                                >
+                                                  {line}
+                                                </span>
+                                              );
+                                            })}
+                                        </span>
+                                      ) : (
                                         <span
                                           aria-hidden="true"
                                           className="text-text-muted"
                                         >
                                           —
                                         </span>
-                                        <span>{trimmedLine.slice(2)}</span>
-                                      </span>
-                                    );
-                                  }
-
-                                  const separatorIndex =
-                                    trimmedLine.indexOf(': ');
-                                  if (separatorIndex > 0) {
-                                    const heading = trimmedLine.slice(
-                                      0,
-                                      separatorIndex,
-                                    );
-                                    const content = trimmedLine.slice(
-                                      separatorIndex + 2,
-                                    );
-
-                                    return (
-                                      <span
-                                        key={`${key}-detail-${lineIndex}`}
-                                        className="mt-2 block first:mt-0"
-                                      >
-                                        <span className="block text-xs font-medium text-text-secondary">
-                                          {heading}
-                                        </span>
-                                        <span className="block">
-                                          {content ===
-                                          resultCopy.requirements.pendingValue
-                                            ? resultCopy.output.notDecided
-                                            : content}
-                                        </span>
-                                      </span>
-                                    );
-                                  }
-
-                                  return (
-                                    <span
-                                      key={`${key}-line-${lineIndex}`}
-                                      className="block"
-                                    >
-                                      {line}
-                                    </span>
-                                  );
-                                })}
-                              </span>
-                            )}
-                          </dd>
-                          <dd className="col-start-2 row-start-1 text-right sm:col-start-3">
-                            <button
-                              type="button"
-                              className="inline-flex size-8 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                              aria-label={
-                                isEditing
-                                  ? copy.output.finishEditing(label)
-                                  : copy.output.editField(label)
-                              }
-                              title={
-                                isEditing ? copy.output.done : copy.output.edit
-                              }
-                              onClick={() =>
-                                setEditingBriefField(isEditing ? null : key)
-                              }
-                            >
-                              {isEditing ? (
-                                <Check
-                                  aria-hidden="true"
-                                  className="size-4"
-                                  strokeWidth={1.5}
-                                />
-                              ) : (
-                                <Pencil
-                                  aria-hidden="true"
-                                  className="size-4"
-                                  strokeWidth={1.5}
-                                />
-                              )}
-                            </button>
-                          </dd>
-                        </div>
-                      );
-                    })}
-                  </dl>
-                </section>
-              ))}
+                                      )}
+                                      <Pencil
+                                        aria-hidden="true"
+                                        className="mt-1 size-4 shrink-0 text-text-muted transition-colors group-hover/value:text-foreground sm:mt-0"
+                                        strokeWidth={1.5}
+                                      />
+                                    </button>
+                                  )}
+                                </dd>
+                              </div>
+                            );
+                          })}
+                        </dl>
+                      </div>
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           ) : null}
 
