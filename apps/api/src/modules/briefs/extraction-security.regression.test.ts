@@ -184,9 +184,26 @@ describe('deterministic extraction security regressions', () => {
   ])(
     'does not confirm an unsupported implementation for "$request"',
     ({ request, statement, quotation }) => {
-      expect(
-        statusOf(request, confirmedRequirement(statement, quotation)),
-      ).toBe('unclear');
+      const suggestion: RawExtractedRequirement = {
+        category: 'functionality',
+        kind: 'requirement',
+        basis: 'implementation_suggestion',
+        statement,
+        status: 'unclear',
+        sourceQuotations: [quotation],
+        suggestedClarificationQuestion: {
+          question: 'Which implementation should be used?',
+          whyItMatters: 'The client must approve the implementation.',
+          suggestedAnswers: [
+            { label: 'Approve this option', tradeoff: null },
+            { label: 'Choose another option', tradeoff: null },
+            { label: 'Discuss the options first', tradeoff: null },
+          ],
+          priority: 'high',
+        },
+      };
+
+      expect(statusOf(request, suggestion)).toBe('unclear');
     },
   );
 

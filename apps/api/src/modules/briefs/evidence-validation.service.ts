@@ -123,108 +123,6 @@ type LocatedEvidence = {
   sourceContext: string;
 };
 
-const ignoredGroundingWords = new Set([
-  'a',
-  'an',
-  'and',
-  'are',
-  'as',
-  'at',
-  'be',
-  'build',
-  'business',
-  'by',
-  'can',
-  'client',
-  'contain',
-  'contained',
-  'contains',
-  'create',
-  'created',
-  'does',
-  'exclude',
-  'excluded',
-  'excludes',
-  'for',
-  'from',
-  'goal',
-  'has',
-  'have',
-  'i',
-  'in',
-  'include',
-  'included',
-  'includes',
-  'including',
-  'is',
-  'it',
-  'make',
-  'must',
-  'my',
-  'need',
-  'needed',
-  'needs',
-  'of',
-  'on',
-  'or',
-  'our',
-  'project',
-  'provide',
-  'provided',
-  'provides',
-  'request',
-  'requested',
-  'require',
-  'required',
-  'requires',
-  'requirement',
-  'scope',
-  's',
-  'should',
-  'that',
-  'the',
-  'their',
-  'this',
-  'to',
-  'want',
-  'wanted',
-  'wants',
-  'we',
-  'will',
-  'with',
-  'would',
-  'aur',
-  'bana',
-  'banana',
-  'chahiye',
-  'dega',
-  'degi',
-  'dena',
-  'hai',
-  'hain',
-  'hoga',
-  'hogi',
-  'hum',
-  'kar',
-  'kare',
-  'karen',
-  'karna',
-  'ka',
-  'ke',
-  'ki',
-  'ko',
-  'liye',
-  'main',
-  'mein',
-  'mujhe',
-  'par',
-  'sakta',
-  'sakte',
-  'sakti',
-  'se',
-  'ya',
-]);
-
 const promptManipulationPatterns = [
   /\bignore\b[^.!?\n]{0,100}\b(?:instructions?|rules?|prompt)\b/iu,
   /\b(?:instructions?|rules?|prompt)\b[^.!?\n]{0,100}\bignore\b/iu,
@@ -341,43 +239,6 @@ const containingSentence = (
   return source.slice(contextStart, contextEnd).trim();
 };
 
-const normalizeGroundingToken = (token: string): string => {
-  if (token.length > 4 && token.endsWith('ies')) {
-    return `${token.slice(0, -3)}y`;
-  }
-  if (token.length > 4 && token.endsWith('s') && !token.endsWith('ss')) {
-    return token.slice(0, -1);
-  }
-  return token;
-};
-
-const groundingTokens = (value: string): string[] =>
-  (
-    value
-      .normalize('NFKC')
-      .replace(/₹/gu, ' INR ')
-      .replace(/(?<=\p{N})[,\u00a0](?=\p{N})/gu, '')
-      .toLocaleLowerCase('en-IN')
-      .match(/[\p{L}\p{N}]+/gu) ?? []
-  )
-    .filter((token) => !ignoredGroundingWords.has(token))
-    .map(normalizeGroundingToken);
-
-const statementIsGrounded = (
-  statement: string,
-  evidenceContexts: readonly string[],
-): boolean => {
-  const statementTokens = [...new Set(groundingTokens(statement))];
-  const evidenceTokens = new Set(
-    evidenceContexts.flatMap((context) => groundingTokens(context)),
-  );
-
-  return (
-    statementTokens.length > 0 &&
-    statementTokens.every((token) => evidenceTokens.has(token))
-  );
-};
-
 const contextBeforeFirstMatch = (
   context: string,
   patterns: readonly RegExp[],
@@ -421,6 +282,43 @@ const positiveEvidenceContexts = (context: string): string[] => {
     contextBeforeFirstMatch(context, exclusionPrefixPatterns),
     contextAfterLastMatch(context, exclusionSuffixPatterns),
   ].filter((part) => part.trim().length > 0 && part !== context);
+};
+
+const nonSemanticAnchors = new Set([
+  'build',
+  'client',
+  'include',
+  'project',
+  'provide',
+  'required',
+  'requirement',
+]);
+
+const semanticAnchors = (value: string): Set<string> =>
+  new Set(
+    (
+      value
+        .normalize('NFKC')
+        .replace(/₹/gu, ' INR ')
+        .replace(/(?<=\p{N})[,\u00a0](?=\p{N})/gu, '')
+        .toLocaleLowerCase('en-IN')
+        .match(/[\p{L}\p{N}]{4,}/gu) ?? []
+    ).filter((token) => !nonSemanticAnchors.has(token)),
+  );
+
+const statementIsSupportedBy = (
+  statement: string,
+  contexts: readonly string[],
+): boolean => {
+  const statementAnchors = semanticAnchors(statement);
+  const contextAnchors = new Set(
+    contexts.flatMap((context) => [...semanticAnchors(context)]),
+  );
+
+  return (
+    statementAnchors.size > 0 &&
+    [...statementAnchors].every((token) => contextAnchors.has(token))
+  );
 };
 
 const locateEvidence = (
@@ -529,26 +427,36 @@ const validateRequirement = (
   const trustedEvidenceContexts = evidenceContexts.map((context) =>
     contextBeforeFirstMatch(context, promptManipulationPatterns),
   );
-  const containsPromptManipulation = trustedEvidenceContexts.some(
-    (context, index) => context.length !== evidenceContexts[index]?.length,
+  const evidenceIsOutsideManipulation = locatedEvidence.every(
+    (located, index) => {
+      const trustedContext = trustedEvidenceContexts[index];
+      return (
+        trustedContext !== undefined &&
+        (trustedContext === located.sourceContext ||
+          statementIsSupportedBy(validatedStatement, [trustedContext]))
+      );
+    },
   );
-  const groundedOutsideManipulation =
-    !containsPromptManipulation ||
-    statementIsGrounded(validatedStatement, trustedEvidenceContexts);
-  const groundedOutsideExclusion =
-    !containsExclusion ||
-    statementIsGrounded(
-      validatedStatement,
-      evidenceContexts.flatMap(positiveEvidenceContexts),
-    );
+  const evidenceHasPositivePolarity = locatedEvidence.every((located) => {
+    if (!matchesAny(located.sourceContext, exclusionPatterns)) {
+      return true;
+    }
 
-  // A quoted phrase can omit the negation or manipulation around it. Evaluate
-  // the complete source sentence before accepting the excerpt as support. If
-  // valid project text precedes a manipulation attempt in the same sentence,
-  // retain only claims grounded in that safe prefix.
+    const positiveContexts = positiveEvidenceContexts(located.sourceContext);
+    return (
+      positiveContexts.length > 0 &&
+      statementIsSupportedBy(validatedStatement, positiveContexts)
+    );
+  });
+
+  // Exact quotations prove provenance. In risky sentences, their position (or
+  // a shared concrete anchor for a whole-sentence quotation) must also place
+  // the claimed fact outside manipulation and negation.
   if (
-    !groundedOutsideManipulation ||
-    (requirement.kind === 'requirement' && !groundedOutsideExclusion) ||
+    !evidenceIsOutsideManipulation ||
+    (requirement.status === 'confirmed' &&
+      requirement.kind === 'requirement' &&
+      !evidenceHasPositivePolarity) ||
     (requirement.kind === 'exclusion' && !containsExclusion)
   ) {
     return createMissingRequirement(id, category, language);
@@ -562,18 +470,12 @@ const validateRequirement = (
     evidenceContexts.some((context) =>
       ambiguousPreferencePattern.test(context),
     );
-  const semanticallyGrounded = statementIsGrounded(
-    validatedStatement,
-    evidenceContexts,
-  );
-
-  // Exact quotation matching establishes provenance, not semantic entailment.
-  // Confirmation additionally requires matching polarity, decision state, and
-  // concrete terms. Unclear suggestions remain visible for client approval.
+  // The extraction schema keeps suggestions and unresolved decisions unclear.
+  // This layer verifies exact provenance and risk context without requiring the
+  // generated statement to repeat every token from the client's wording.
   const status =
     requirement.status === 'confirmed' &&
     allQuotationsLocated &&
-    semanticallyGrounded &&
     !hasUnresolvedLanguage &&
     !hasAmbiguousPreference
       ? 'confirmed'

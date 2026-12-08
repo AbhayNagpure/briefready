@@ -363,4 +363,64 @@ describe('validateRequirementEvidence', () => {
       evidence: [expect.objectContaining({ excerpt: originalRequest })],
     });
   });
+
+  it('accepts explicit requirements expressed with legitimate paraphrasing', () => {
+    const quotations = [
+      'Please use Razorpay so clients can pay online.',
+      'Customers must have their own accounts and be able to sign in.',
+      'Give the administrator a dashboard where stock can be tracked and updated.',
+      'Do not build a mobile application.',
+      'The total budget is ₹1,50,000.',
+      'Everything must be ready by 30 June 2027.',
+    ] as const;
+    const originalRequest = quotations.join(' ');
+    const requirements: RawExtractedRequirement[] = [
+      confirmedRequirement({
+        statement: 'Integrate Razorpay for online payment processing.',
+        sourceQuotations: [quotations[0]],
+      }),
+      confirmedRequirement({
+        statement: 'Provide secure customer login and account access.',
+        sourceQuotations: [quotations[1]],
+      }),
+      confirmedRequirement({
+        statement: 'Build an inventory management admin panel.',
+        sourceQuotations: [quotations[2]],
+      }),
+      {
+        category: 'scope',
+        kind: 'exclusion',
+        basis: 'explicit_exclusion',
+        statement: 'A native mobile app is out of scope.',
+        status: 'confirmed',
+        sourceQuotations: [quotations[3]],
+        suggestedClarificationQuestion: null,
+      },
+      confirmedRequirement({
+        category: 'budget',
+        statement: 'The project budget is INR 150000.',
+        sourceQuotations: [quotations[4]],
+      }),
+      confirmedRequirement({
+        category: 'timeline',
+        statement: 'The final delivery deadline is 30 June 2027.',
+        sourceQuotations: [quotations[5]],
+      }),
+    ];
+
+    const result = validateRequirementEvidence(originalRequest, requirements);
+
+    expect(result.requirements).toHaveLength(6);
+    expect(
+      result.requirements.every(({ status }) => status === 'confirmed'),
+    ).toBe(true);
+    expect(result.exclusionRequirementIds).toEqual(['requirement-4']);
+    expect(
+      result.requirements.map((requirement) =>
+        requirement.status === 'missing'
+          ? undefined
+          : requirement.evidence[0]?.excerpt,
+      ),
+    ).toEqual(quotations);
+  });
 });
