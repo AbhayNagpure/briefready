@@ -96,16 +96,26 @@ describe('analyzeRequestSchema', () => {
     expect(analyzeRequestSchema.safeParse({ request }).success).toBe(false);
   });
 
-  it('rejects requests longer than 8,000 characters', () => {
-    const request = 'a'.repeat(MAX_REQUEST_LENGTH + 1);
-
-    expect(analyzeRequestSchema.safeParse({ request }).success).toBe(false);
-  });
-
-  it('accepts and preserves a request exactly 8,000 characters long', () => {
-    const request = 'a'.repeat(MAX_REQUEST_LENGTH);
+  it('accepts and preserves a request at exactly the maximum length', () => {
+    const request = ` ${'A'.repeat(MAX_REQUEST_LENGTH - 2)} `;
 
     expect(analyzeRequestSchema.parse({ request }).request).toBe(request);
+    expect(request).toHaveLength(MAX_REQUEST_LENGTH);
+  });
+
+  it('rejects a request above the maximum length', () => {
+    const request = 'A'.repeat(MAX_REQUEST_LENGTH + 1);
+    const result = analyzeRequestSchema.safeParse({ request });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues).toContainEqual(
+        expect.objectContaining({
+          path: ['request'],
+          message: 'Request must be 30,000 characters or fewer',
+        }),
+      );
+    }
   });
 
   it('defaults to English and accepts Hinglish output', () => {

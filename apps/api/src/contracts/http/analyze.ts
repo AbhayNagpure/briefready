@@ -8,11 +8,14 @@ import {
 import { contentLanguageSchema } from './common.js';
 import { requirementSchema } from './requirements.js';
 
-export const MAX_REQUEST_LENGTH = 8_000;
+export const MAX_REQUEST_LENGTH = 30_000;
 
 export const clientRequestSchema = z
   .string()
-  .max(MAX_REQUEST_LENGTH)
+  .max(
+    MAX_REQUEST_LENGTH,
+    `Request must be ${MAX_REQUEST_LENGTH.toLocaleString('en-IN')} characters or fewer`,
+  )
   .refine((request) => request.trim().length > 0, {
     message: 'Request must contain at least one non-whitespace character',
   });
