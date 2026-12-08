@@ -109,6 +109,7 @@ describe('POST /api/briefs/clarify', () => {
         {
           category: 'functionality',
           kind: 'requirement',
+          basis: 'explicit_requirement',
           statement: 'Visitors can submit a contact form.',
           status: 'confirmed',
           sourceQuotations: ['Visitors can submit a contact form.'],
@@ -196,8 +197,8 @@ describe('POST /api/briefs/clarify', () => {
     expect(response.status).toBe(503);
     expect(body).toEqual({
       error: {
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'The analysis service is temporarily unavailable.',
+        code: 'UPSTREAM_RATE_LIMITED',
+        message: 'The AI service is busy. Please wait briefly and try again.',
       },
     });
     expect(JSON.stringify(body)).not.toContain('Sensitive detail');

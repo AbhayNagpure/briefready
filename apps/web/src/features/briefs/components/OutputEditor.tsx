@@ -68,6 +68,86 @@ type OutputEditorProps = {
   onClarify: (answers: ClarificationAnswer[]) => Promise<boolean>;
 };
 
+type BriefValueDisplayProps = {
+  fieldKey: BriefFieldKey;
+  notDecidedLabel: string;
+  pendingValue: string;
+  value: string;
+};
+
+function BriefValueDisplay({
+  fieldKey,
+  notDecidedLabel,
+  pendingValue,
+  value,
+}: BriefValueDisplayProps) {
+  return (
+    <span className="block min-w-0">
+      {value.split('\n').map((line, lineIndex) => {
+        const trimmedLine = line.trim();
+
+        if (trimmedLine.length === 0) {
+          return (
+            <span
+              key={`${fieldKey}-space-${lineIndex}`}
+              aria-hidden="true"
+              className="block h-2"
+            />
+          );
+        }
+
+        if (trimmedLine.endsWith(':')) {
+          return (
+            <span
+              key={`${fieldKey}-heading-${lineIndex}`}
+              className="mt-2 block text-xs font-medium text-text-secondary first:mt-0"
+            >
+              {trimmedLine.slice(0, -1)}
+            </span>
+          );
+        }
+
+        if (trimmedLine.startsWith('- ')) {
+          return (
+            <span key={`${fieldKey}-item-${lineIndex}`} className="flex gap-2">
+              <span aria-hidden="true" className="text-text-muted">
+                —
+              </span>
+              <span>{trimmedLine.slice(2)}</span>
+            </span>
+          );
+        }
+
+        const separatorIndex = trimmedLine.indexOf(': ');
+        if (separatorIndex > 0) {
+          const heading = trimmedLine.slice(0, separatorIndex);
+          const content = trimmedLine.slice(separatorIndex + 2);
+
+          return (
+            <span
+              key={`${fieldKey}-detail-${lineIndex}`}
+              className="mt-2 block first:mt-0"
+            >
+              <span className="block text-xs font-medium text-text-secondary">
+                {heading}
+              </span>
+              <span className="block">
+                {content === pendingValue ? notDecidedLabel : content}
+              </span>
+            </span>
+          );
+        }
+
+        return (
+          <span key={`${fieldKey}-line-${lineIndex}`} className="block">
+            {line}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 export function OutputEditor({
   analysis,
   clarificationError,
@@ -446,97 +526,16 @@ export function OutputEditor({
                                       onClick={() => setEditingBriefField(key)}
                                     >
                                       {hasDisplayValue ? (
-                                        <span className="block min-w-0">
-                                          {value
-                                            .split('\n')
-                                            .map((line, lineIndex) => {
-                                              const trimmedLine = line.trim();
-
-                                              if (trimmedLine.length === 0) {
-                                                return (
-                                                  <span
-                                                    key={`${key}-space-${lineIndex}`}
-                                                    aria-hidden="true"
-                                                    className="block h-2"
-                                                  />
-                                                );
-                                              }
-
-                                              if (trimmedLine.endsWith(':')) {
-                                                return (
-                                                  <span
-                                                    key={`${key}-heading-${lineIndex}`}
-                                                    className="mt-2 block text-xs font-medium text-text-secondary first:mt-0"
-                                                  >
-                                                    {trimmedLine.slice(0, -1)}
-                                                  </span>
-                                                );
-                                              }
-
-                                              if (
-                                                trimmedLine.startsWith('- ')
-                                              ) {
-                                                return (
-                                                  <span
-                                                    key={`${key}-item-${lineIndex}`}
-                                                    className="flex gap-2"
-                                                  >
-                                                    <span
-                                                      aria-hidden="true"
-                                                      className="text-text-muted"
-                                                    >
-                                                      —
-                                                    </span>
-                                                    <span>
-                                                      {trimmedLine.slice(2)}
-                                                    </span>
-                                                  </span>
-                                                );
-                                              }
-
-                                              const separatorIndex =
-                                                trimmedLine.indexOf(': ');
-                                              if (separatorIndex > 0) {
-                                                const heading =
-                                                  trimmedLine.slice(
-                                                    0,
-                                                    separatorIndex,
-                                                  );
-                                                const content =
-                                                  trimmedLine.slice(
-                                                    separatorIndex + 2,
-                                                  );
-
-                                                return (
-                                                  <span
-                                                    key={`${key}-detail-${lineIndex}`}
-                                                    className="mt-2 block first:mt-0"
-                                                  >
-                                                    <span className="block text-xs font-medium text-text-secondary">
-                                                      {heading}
-                                                    </span>
-                                                    <span className="block">
-                                                      {content ===
-                                                      resultCopy.requirements
-                                                        .pendingValue
-                                                        ? resultCopy.output
-                                                            .notDecided
-                                                        : content}
-                                                    </span>
-                                                  </span>
-                                                );
-                                              }
-
-                                              return (
-                                                <span
-                                                  key={`${key}-line-${lineIndex}`}
-                                                  className="block"
-                                                >
-                                                  {line}
-                                                </span>
-                                              );
-                                            })}
-                                        </span>
+                                        <BriefValueDisplay
+                                          fieldKey={key}
+                                          notDecidedLabel={
+                                            resultCopy.output.notDecided
+                                          }
+                                          pendingValue={
+                                            resultCopy.requirements.pendingValue
+                                          }
+                                          value={value}
+                                        />
                                       ) : (
                                         <span
                                           aria-hidden="true"

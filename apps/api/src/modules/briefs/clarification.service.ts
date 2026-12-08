@@ -74,13 +74,13 @@ const revalidatePreviousRequirement = (
   });
 };
 
-const nextRequirementId = (usedIds: Set<string>): string => {
+const nextSequentialId = (usedIds: Set<string>, prefix: string): string => {
   let sequence = usedIds.size + 1;
-  let id = `requirement-${sequence}`;
+  let id = `${prefix}-${sequence}`;
 
   while (usedIds.has(id)) {
     sequence += 1;
-    id = `requirement-${sequence}`;
+    id = `${prefix}-${sequence}`;
   }
 
   usedIds.add(id);
@@ -95,6 +95,19 @@ const sameRequirement = (left: Requirement, right: Requirement): boolean =>
   left.status === right.status &&
   left.value === right.value;
 
+const sameEvidence = (left: Evidence, right: Evidence): boolean => {
+  if (left.source !== right.source || left.excerpt !== right.excerpt) {
+    return false;
+  }
+
+  return left.source === 'client_answer'
+    ? right.source === 'client_answer' &&
+        left.clientAnswerId === right.clientAnswerId
+    : right.source === 'original_request' &&
+        left.startIndex === right.startIndex &&
+        left.endIndex === right.endIndex;
+};
+
 const mergeEvidence = (left: Requirement, right: Requirement): Requirement => {
   if (left.status === 'missing' || right.status === 'missing') {
     return left;
@@ -102,11 +115,7 @@ const mergeEvidence = (left: Requirement, right: Requirement): Requirement => {
 
   const evidence = [...left.evidence];
   for (const item of right.evidence) {
-    if (
-      !evidence.some(
-        (existing) => JSON.stringify(existing) === JSON.stringify(item),
-      )
-    ) {
+    if (!evidence.some((existing) => sameEvidence(existing, item))) {
       evidence.push(item);
     }
   }
@@ -114,15 +123,59 @@ const mergeEvidence = (left: Requirement, right: Requirement): Requirement => {
   return requirementSchema.parse({ ...left, evidence });
 };
 
+const exclusionValuesFrom = (value: string): ReadonlySet<string> =>
+  new Set(
+    value
+      .split('\n')
+      .map((line) => line.replace(/^-\s+/, '').trim())
+      .filter((line) => line.length > 0),
+  );
+
 const isExclusion = (
   requirement: Requirement,
-  exclusionsValue: string,
+  exclusionValues: ReadonlySet<string>,
 ): boolean =>
+  requirement.status !== 'missing' && exclusionValues.has(requirement.value);
+
+const hasClientAnswerEvidence = (requirement: Requirement): boolean =>
   requirement.status !== 'missing' &&
-  exclusionsValue
-    .split('\n')
-    .map((line) => line.replace(/^-\s+/, '').trim())
-    .includes(requirement.value);
+  requirement.evidence.some(({ source }) => source === 'client_answer');
+
+const normalizedText = (value: string): string =>
+  value
+    .normalize('NFKC')
+    .toLocaleLowerCase('en-IN')
+    .replace(/\s+/gu, ' ')
+    .trim();
+
+const explicitlyReferencesPreviousRequirement = (
+  candidate: Requirement,
+  previous: Requirement,
+): boolean => {
+  if (candidate.status === 'missing' || previous.status === 'missing') {
+    return false;
+  }
+
+  const previousEvidence = previous.evidence.map(({ excerpt }) =>
+    normalizedText(excerpt),
+  );
+
+  return candidate.evidence.some(
+    (evidence) =>
+      evidence.source === 'client_answer' &&
+      previousEvidence.some((excerpt) =>
+        normalizedText(evidence.excerpt).includes(excerpt),
+      ),
+  );
+};
+
+const explicitlySignalsCorrection = (requirement: Requirement): boolean =>
+  requirement.status !== 'missing' &&
+  requirement.evidence.some(
+    (evidence) =>
+      evidence.source === 'client_answer' &&
+      /\b(?:correction|instead of|replace)\b/iu.test(evidence.excerpt),
+  );
 
 const combineRequirements = (
   previous: readonly Requirement[],
@@ -155,8 +208,7 @@ const combineRequirements = (
       (requirement) =>
         !consumedNewIds.has(requirement.id) &&
         requirement.category === target.category &&
-        requirement.status !== 'missing' &&
-        requirement.evidence.some(({ source }) => source === 'client_answer'),
+        hasClientAnswerEvidence(requirement),
     );
 
     if (candidate === undefined) {
@@ -172,10 +224,7 @@ const combineRequirements = (
       continue;
     }
 
-    const clientBacked = candidate.evidence.some(
-      ({ source }) => source === 'client_answer',
-    );
-    if (!clientBacked) {
+    if (!hasClientAnswerEvidence(candidate)) {
       continue;
     }
 
@@ -213,16 +262,21 @@ const combineRequirements = (
       continue;
     }
 
-    // Answers to a category's own "remaining details" question are additive.
-    // An untargeted confirmed replacement is accepted only when extraction no
-    // longer retains the original fact, which is how the prompt marks an
-    // explicit correction rather than an unresolved conflict.
+    // Omission by the model is never a correction. A confirmed fact is replaced
+    // only when the new answer explicitly refers to its original evidence.
     const correctedIndex = result.findIndex(
       (requirement) =>
         candidate.status === 'confirmed' &&
         requirement.status === 'confirmed' &&
         requirement.category === candidate.category &&
         !targetedCategories.has(candidate.category) &&
+        (explicitlyReferencesPreviousRequirement(candidate, requirement) ||
+          (explicitlySignalsCorrection(candidate) &&
+            result.filter(
+              (existing) =>
+                existing.status === 'confirmed' &&
+                existing.category === candidate.category,
+            ).length === 1)) &&
         !newlyValidated.requirements.some(
           (extractedRequirement) =>
             extractedRequirement.status === 'confirmed' &&
@@ -241,7 +295,7 @@ const combineRequirements = (
       continue;
     }
 
-    result.push(withId(candidate, nextRequirementId(usedIds)));
+    result.push(withId(candidate, nextSequentialId(usedIds, 'requirement')));
   }
 
   const finalExclusionIds = result.flatMap((requirement) => {
@@ -269,16 +323,10 @@ export const clarifyBrief = async (
     (answer) => answer.status === 'answered',
   );
   const usedAnswerIds = new Set(request.previousAnswers.map(({ id }) => id));
-  const newAnswerRecords: ClientAnswerRecord[] = answered.map((answer) => {
-    let sequence = usedAnswerIds.size + 1;
-    let id = `client-answer-${sequence}`;
-    while (usedAnswerIds.has(id)) {
-      sequence += 1;
-      id = `client-answer-${sequence}`;
-    }
-    usedAnswerIds.add(id);
-    return { id, ...answer };
-  });
+  const newAnswerRecords: ClientAnswerRecord[] = answered.map((answer) => ({
+    id: nextSequentialId(usedAnswerIds, 'client-answer'),
+    ...answer,
+  }));
   const answerHistory = [...request.previousAnswers, ...newAnswerRecords];
 
   if (newAnswerRecords.length === 0) {
@@ -365,12 +413,13 @@ export const clarifyBrief = async (
     }
   }
   combined.clarificationSuggestions = clarificationSuggestions;
-  const previousExclusionsValue =
-    request.previousAnalysis.brief.exclusions.value;
+  const previousExclusionValues = exclusionValuesFrom(
+    request.previousAnalysis.brief.exclusions.value,
+  );
 
   for (const requirement of combined.requirements) {
     if (
-      isExclusion(requirement, previousExclusionsValue) &&
+      isExclusion(requirement, previousExclusionValues) &&
       !combined.exclusionRequirementIds.includes(requirement.id)
     ) {
       combined.exclusionRequirementIds.push(requirement.id);

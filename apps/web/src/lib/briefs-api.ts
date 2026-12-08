@@ -36,9 +36,11 @@ export type BriefsApiErrorKind =
   | 'invalid-request'
   | 'invalid-response'
   | 'network'
+  | 'provider-rate-limit'
   | 'rate-limit'
   | 'request-too-long'
-  | 'server';
+  | 'server'
+  | 'timeout';
 
 export class BriefsApiError extends Error {
   readonly kind: BriefsApiErrorKind;
@@ -85,6 +87,8 @@ const errorForResponse = (
   body: unknown,
   operation: 'analysis' | 'clarification' = 'analysis',
 ): BriefsApiError => {
+  const apiError = apiErrorResponseSchema.safeParse(body);
+
   if (response.status === 429) {
     return new BriefsApiError(
       'rate-limit',
@@ -92,6 +96,23 @@ const errorForResponse = (
         ? 'Too many analysis requests were sent. Please wait a moment and try again.'
         : 'Too many clarification requests were sent. Your draft and answers are unchanged; wait a moment and try again.',
     );
+  }
+
+  if (apiError.success) {
+    if (apiError.data.error.code === 'UPSTREAM_RATE_LIMITED') {
+      return new BriefsApiError(
+        'provider-rate-limit',
+        apiError.data.error.message,
+      );
+    }
+
+    if (apiError.data.error.code === 'UPSTREAM_TIMEOUT') {
+      return new BriefsApiError('timeout', apiError.data.error.message);
+    }
+
+    if (apiError.data.error.code === 'UPSTREAM_UNAVAILABLE') {
+      return new BriefsApiError('server', apiError.data.error.message);
+    }
   }
 
   if (response.status >= 500) {
@@ -102,8 +123,6 @@ const errorForResponse = (
         : 'The clarification service is temporarily unavailable. Your draft and answers are unchanged.',
     );
   }
-
-  const apiError = apiErrorResponseSchema.safeParse(body);
 
   if (apiError.success) {
     return new BriefsApiError(

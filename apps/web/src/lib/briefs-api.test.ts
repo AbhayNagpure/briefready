@@ -165,6 +165,54 @@ describe('analyzeBrief', () => {
     } satisfies Partial<BriefsApiError>);
   });
 
+  it('distinguishes provider rate limits from application rate limits', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(
+        jsonResponse(
+          {
+            error: {
+              code: 'UPSTREAM_RATE_LIMITED',
+              message: 'The AI service is busy. Please wait and try again.',
+            },
+          },
+          503,
+        ),
+      ),
+    );
+
+    await expect(
+      analyzeBrief('Build a site.', 'english'),
+    ).rejects.toMatchObject({
+      kind: 'provider-rate-limit',
+      message: 'The AI service is busy. Please wait and try again.',
+    } satisfies Partial<BriefsApiError>);
+  });
+
+  it('returns a distinct timeout error with retry guidance', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(
+        jsonResponse(
+          {
+            error: {
+              code: 'UPSTREAM_TIMEOUT',
+              message: 'The AI service took too long. Please try again.',
+            },
+          },
+          504,
+        ),
+      ),
+    );
+
+    await expect(
+      analyzeBrief('Build a site.', 'english'),
+    ).rejects.toMatchObject({
+      kind: 'timeout',
+      message: 'The AI service took too long. Please try again.',
+    } satisfies Partial<BriefsApiError>);
+  });
+
   it('returns a retryable error when the server cannot be reached', async () => {
     vi.stubGlobal(
       'fetch',

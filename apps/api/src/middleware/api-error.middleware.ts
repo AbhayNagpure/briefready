@@ -36,21 +36,51 @@ const sendError = (
   response.status(status).json(body);
 };
 
-const providerStatus = (error: GroqIntegrationError): number => {
+const providerFailure = (
+  error: GroqIntegrationError,
+): {
+  status: number;
+  code: ApiErrorResponse['error']['code'];
+  message: string;
+} => {
   switch (error.code) {
     case 'RATE_LIMIT_ERROR':
+      return {
+        status: 503,
+        code: 'UPSTREAM_RATE_LIMITED',
+        message: 'The AI service is busy. Please wait briefly and try again.',
+      };
     case 'TIMEOUT_ERROR':
+      return {
+        status: 504,
+        code: 'UPSTREAM_TIMEOUT',
+        message: 'The AI service took too long to respond. Please try again.',
+      };
     case 'PROVIDER_UNAVAILABLE':
-      return 503;
+      return {
+        status: 503,
+        code: 'UPSTREAM_UNAVAILABLE',
+        message:
+          'The AI service is temporarily unavailable. Please try again shortly.',
+      };
     case 'EMPTY_RESPONSE':
     case 'MALFORMED_RESPONSE':
     case 'PROVIDER_ERROR':
-      return 502;
+      return {
+        status: 502,
+        code: 'UPSTREAM_UNAVAILABLE',
+        message:
+          'The AI service returned an unusable response. Please try again.',
+      };
     case 'CONFIGURATION_ERROR':
     case 'INVALID_REQUEST':
     case 'AUTHENTICATION_ERROR':
     case 'PERMISSION_ERROR':
-      return 500;
+      return {
+        status: 500,
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'The analysis service is temporarily unavailable.',
+      };
   }
 };
 
@@ -114,10 +144,11 @@ export const apiErrorHandler: ErrorRequestHandler = (
   }
 
   if (error instanceof GroqIntegrationError) {
-    sendError(response, providerStatus(error), {
+    const failure = providerFailure(error);
+    sendError(response, failure.status, {
       error: {
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'The analysis service is temporarily unavailable.',
+        code: failure.code,
+        message: failure.message,
       },
     });
     return;

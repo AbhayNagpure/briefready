@@ -42,15 +42,39 @@ const rawRequirementShape = {
 };
 
 export const rawRequirementKindSchema = z.enum(['requirement', 'exclusion']);
+export const rawRequirementBasisSchema = z.enum([
+  'explicit_requirement',
+  'business_goal',
+  'implementation_suggestion',
+  'ambiguous_preference',
+  'unresolved_decision',
+  'missing_decision',
+  'explicit_exclusion',
+]);
 
 const confirmedStatusSchema = z.enum([requirementStatusSchema.enum.confirmed]);
 const unclearStatusSchema = z.enum([requirementStatusSchema.enum.unclear]);
 const missingStatusSchema = z.enum([requirementStatusSchema.enum.missing]);
 
-const rawConfirmedRequirementSchema = z
+const rawConfirmedPositiveRequirementSchema = z
   .object({
     ...rawRequirementShape,
-    kind: rawRequirementKindSchema,
+    kind: z.literal(rawRequirementKindSchema.enum.requirement),
+    basis: z.enum([
+      rawRequirementBasisSchema.enum.explicit_requirement,
+      rawRequirementBasisSchema.enum.business_goal,
+    ]),
+    status: confirmedStatusSchema,
+    sourceQuotations: z.array(sourceQuotationSchema).min(1),
+    suggestedClarificationQuestion: z.null(),
+  })
+  .strict();
+
+const rawConfirmedExclusionSchema = z
+  .object({
+    ...rawRequirementShape,
+    kind: z.literal(rawRequirementKindSchema.enum.exclusion),
+    basis: z.literal(rawRequirementBasisSchema.enum.explicit_exclusion),
     status: confirmedStatusSchema,
     sourceQuotations: z.array(sourceQuotationSchema).min(1),
     suggestedClarificationQuestion: z.null(),
@@ -61,6 +85,11 @@ const rawUnclearRequirementSchema = z
   .object({
     ...rawRequirementShape,
     kind: rawRequirementKindSchema,
+    basis: z.enum([
+      rawRequirementBasisSchema.enum.implementation_suggestion,
+      rawRequirementBasisSchema.enum.ambiguous_preference,
+      rawRequirementBasisSchema.enum.unresolved_decision,
+    ]),
     status: unclearStatusSchema,
     sourceQuotations: z.array(sourceQuotationSchema).min(1),
     suggestedClarificationQuestion: suggestedClarificationQuestionSchema,
@@ -71,6 +100,7 @@ const rawMissingRequirementSchema = z
   .object({
     ...rawRequirementShape,
     kind: z.literal(rawRequirementKindSchema.enum.requirement),
+    basis: z.literal(rawRequirementBasisSchema.enum.missing_decision),
     status: missingStatusSchema,
     sourceQuotations: z.array(sourceQuotationSchema).length(0),
     suggestedClarificationQuestion: suggestedClarificationQuestionSchema,
@@ -78,7 +108,8 @@ const rawMissingRequirementSchema = z
   .strict();
 
 export const rawExtractedRequirementSchema = z.union([
-  rawConfirmedRequirementSchema,
+  rawConfirmedPositiveRequirementSchema,
+  rawConfirmedExclusionSchema,
   rawUnclearRequirementSchema,
   rawMissingRequirementSchema,
 ]);
@@ -96,6 +127,7 @@ const providerRawExtractedRequirementSchema = z
   .object({
     ...rawRequirementShape,
     kind: rawRequirementKindSchema,
+    basis: rawRequirementBasisSchema,
     status: requirementStatusSchema,
     sourceQuotations: z.array(sourceQuotationSchema),
     suggestedClarificationQuestion: z.union([

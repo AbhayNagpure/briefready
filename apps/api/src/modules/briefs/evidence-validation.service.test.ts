@@ -5,16 +5,17 @@ import { requirementSchema } from '../../contracts/http/requirements.js';
 import type { RawExtractedRequirement } from './requirement-extraction-response.schema.js';
 import { validateRequirementEvidence } from './evidence-validation.service.js';
 
-type RawConfirmedRequirement = Extract<
+type RawConfirmedPositiveRequirement = Extract<
   RawExtractedRequirement,
-  { status: 'confirmed' }
+  { status: 'confirmed'; kind: 'requirement' }
 >;
 
 const confirmedRequirement = (
-  overrides: Partial<RawConfirmedRequirement> = {},
-): RawConfirmedRequirement => ({
+  overrides: Partial<RawConfirmedPositiveRequirement> = {},
+): RawConfirmedPositiveRequirement => ({
   category: 'functionality',
   kind: 'requirement',
+  basis: 'explicit_requirement',
   statement: 'Customers can book appointments online.',
   status: 'confirmed',
   sourceQuotations: ['Customers can book appointments online.'],
@@ -56,11 +57,17 @@ describe('validateRequirementEvidence', () => {
   });
 
   it('downgrades a fabricated quotation to missing without replacement evidence', () => {
+    const fabricatedExclusion: RawExtractedRequirement = {
+      category: 'functionality',
+      kind: 'exclusion',
+      basis: 'explicit_exclusion',
+      statement: 'Customers can book appointments online.',
+      status: 'confirmed',
+      sourceQuotations: ['Customers can book appointments online.'],
+      suggestedClarificationQuestion: null,
+    };
     const result = validateRequirementEvidence('Build a brochure website.', [
-      confirmedRequirement({
-        kind: 'exclusion',
-        sourceQuotations: ['Customers can book appointments online.'],
-      }),
+      fabricatedExclusion,
     ]);
 
     expect(result.requirements).toEqual([
@@ -123,6 +130,7 @@ describe('validateRequirementEvidence', () => {
     const unresolvedRequirement: RawExtractedRequirement = {
       category: 'timeline',
       kind: 'requirement',
+      basis: 'unresolved_decision',
       statement: 'The required launch date is unclear.',
       status: 'unclear',
       sourceQuotations: [quotation],
@@ -148,6 +156,7 @@ describe('validateRequirementEvidence', () => {
     const missingResponsibility: RawExtractedRequirement = {
       category: 'responsibilities',
       kind: 'requirement',
+      basis: 'missing_decision',
       statement: 'The client will provide all approved content.',
       status: 'missing',
       sourceQuotations: [],
@@ -179,14 +188,16 @@ describe('validateRequirementEvidence', () => {
 
   it('preserves supported explicit exclusions separately', () => {
     const quotation = 'Do not include user accounts.';
-    const result = validateRequirementEvidence(quotation, [
-      confirmedRequirement({
-        category: 'scope',
-        kind: 'exclusion',
-        statement: 'User accounts are excluded from scope.',
-        sourceQuotations: [quotation],
-      }),
-    ]);
+    const exclusion: RawExtractedRequirement = {
+      category: 'scope',
+      kind: 'exclusion',
+      basis: 'explicit_exclusion',
+      statement: 'User accounts are excluded from scope.',
+      status: 'confirmed',
+      sourceQuotations: [quotation],
+      suggestedClarificationQuestion: null,
+    };
+    const result = validateRequirementEvidence(quotation, [exclusion]);
 
     expect(result.requirements[0]).toMatchObject({
       id: 'requirement-1',
@@ -316,6 +327,40 @@ describe('validateRequirementEvidence', () => {
     expect(result.requirements[0]).toMatchObject({
       status: 'missing',
       value: TO_BE_CONFIRMED,
+    });
+  });
+
+  it('does not apply one clause negation to an unrelated positive requirement', () => {
+    const originalRequest = 'Build a portfolio website without customer login.';
+    const result = validateRequirementEvidence(originalRequest, [
+      confirmedRequirement({
+        category: 'project_overview',
+        statement: 'Build a portfolio website.',
+        sourceQuotations: ['Build a portfolio website'],
+      }),
+      confirmedRequirement({
+        statement: 'Customer login is required.',
+        sourceQuotations: ['customer login'],
+      }),
+    ]);
+
+    expect(result.requirements[0]).toMatchObject({ status: 'confirmed' });
+    expect(result.requirements[1]).toMatchObject({ status: 'missing' });
+  });
+
+  it('accepts normalized currency formatting without changing the quotation', () => {
+    const originalRequest = 'My budget is ₹15,000.';
+    const result = validateRequirementEvidence(originalRequest, [
+      confirmedRequirement({
+        category: 'budget',
+        statement: 'Budget is INR 15000.',
+        sourceQuotations: [originalRequest],
+      }),
+    ]);
+
+    expect(result.requirements[0]).toMatchObject({
+      status: 'confirmed',
+      evidence: [expect.objectContaining({ excerpt: originalRequest })],
     });
   });
 });

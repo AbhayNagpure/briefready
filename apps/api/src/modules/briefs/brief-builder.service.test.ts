@@ -179,12 +179,12 @@ describe('buildStructuredBrief', () => {
       ),
     ).toEqual([
       {
-        question: 'What other pages or work should be included?',
+        question: 'What other work should be included?',
         priority: 'high',
         requirementIds: ['requirement-2'],
       },
       {
-        question: 'What should people be able to do?',
+        question: 'What must the finished project do?',
         priority: 'high',
         requirementIds: ['requirement-3'],
       },
@@ -221,7 +221,7 @@ describe('buildStructuredBrief', () => {
     );
 
     const functionalityQuestions = result.clarificationQuestions.filter(
-      ({ question }) => question === 'What should people be able to do?',
+      ({ question }) => question === 'What must the finished project do?',
     );
 
     expect(functionalityQuestions).toHaveLength(1);
@@ -339,7 +339,7 @@ describe('buildStructuredBrief', () => {
     );
     expect(result.clarificationQuestions).toContainEqual(
       expect.objectContaining({
-        question: 'What other pages or work should be included?',
+        question: 'What other work should be included?',
       }),
     );
     expect(
@@ -439,5 +439,61 @@ describe('buildStructuredBrief', () => {
         requirementIds: ['requirement-2'],
       }),
     );
+  });
+
+  it('creates stable, independently trackable deliverables for atomic requirements', () => {
+    const requirements = [
+      ['requirement-1', 'scope', 'A homepage is required.'],
+      ['requirement-2', 'scope', 'A product catalog is required.'],
+      ['requirement-4', 'functionality', 'A shopping cart is required.'],
+      ['requirement-5', 'functionality', 'Razorpay integration is required.'],
+      ['requirement-7', 'functionality', 'Customer login is required.'],
+      ['requirement-8', 'functionality', 'An admin panel is required.'],
+    ].map(([id, category, value]) =>
+      confirmedRequirement(
+        id ?? '',
+        category as Requirement['category'],
+        value ?? '',
+      ),
+    );
+
+    const result = buildStructuredBrief(validationResult(requirements));
+
+    expect(result.deliverables).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'deliverable-1',
+          name: 'Homepage',
+          requirementIds: ['requirement-1'],
+        }),
+        expect.objectContaining({
+          id: 'deliverable-5',
+          name: 'Razorpay integration',
+          requirementIds: ['requirement-5'],
+        }),
+        expect.objectContaining({
+          id: 'deliverable-8',
+          name: 'Admin panel',
+          requirementIds: ['requirement-8'],
+        }),
+      ]),
+    );
+    expect(result.deliverables).toHaveLength(6);
+  });
+
+  it('uses project-neutral fallback questions for non-website work', () => {
+    const result = buildStructuredBrief(
+      validationResult([
+        confirmedRequirement(
+          'requirement-1',
+          'project_overview',
+          'Edit a promotional video.',
+        ),
+      ]),
+    );
+
+    expect(
+      result.clarificationQuestions.map(({ question }) => question).join(' '),
+    ).not.toMatch(/website|pages|hosting/iu);
   });
 });

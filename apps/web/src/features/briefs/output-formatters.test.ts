@@ -249,6 +249,20 @@ Budget: ₹15,000
     expect(output).not.toContain('- Design');
   });
 
+  it('does not repeat labels already present in edited values', () => {
+    const brief = createBrief({
+      budget: { status: 'confirmed', value: 'Budget is ₹15,000.' },
+      timeline: { status: 'confirmed', value: 'Deadline: 30 June.' },
+    });
+
+    const output = formatBriefForCopy(brief, valuesFor(brief));
+
+    expect(output).toContain('Budget is ₹15,000.');
+    expect(output).toContain('Deadline: 30 June.');
+    expect(output).not.toContain('Budget: Budget');
+    expect(output).not.toContain('Deadline: Deadline');
+  });
+
   it('uses Hinglish headings without translating user-provided content', () => {
     const brief = createBrief({
       summary: {

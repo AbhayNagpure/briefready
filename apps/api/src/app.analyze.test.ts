@@ -36,6 +36,7 @@ const extractedResponse = {
     {
       category: 'project_overview',
       kind: 'requirement',
+      basis: 'explicit_requirement',
       statement: 'Build a portfolio website.',
       status: 'confirmed',
       sourceQuotations: ['Build a five-page portfolio website.'],
@@ -44,6 +45,7 @@ const extractedResponse = {
     {
       category: 'scope',
       kind: 'requirement',
+      basis: 'explicit_requirement',
       statement: 'The website will contain five pages.',
       status: 'confirmed',
       sourceQuotations: ['Build a five-page portfolio website.'],
@@ -52,6 +54,7 @@ const extractedResponse = {
     {
       category: 'functionality',
       kind: 'requirement',
+      basis: 'explicit_requirement',
       statement: 'Include a contact form.',
       status: 'confirmed',
       sourceQuotations: ['Include a contact form.'],
@@ -60,6 +63,7 @@ const extractedResponse = {
     {
       category: 'scope',
       kind: 'exclusion',
+      basis: 'explicit_exclusion',
       statement: 'User accounts are excluded.',
       status: 'confirmed',
       sourceQuotations: ['Do not include user accounts.'],
@@ -68,6 +72,7 @@ const extractedResponse = {
     {
       category: 'responsibilities',
       kind: 'requirement',
+      basis: 'explicit_requirement',
       statement: 'The client will provide copy.',
       status: 'confirmed',
       sourceQuotations: ['The client will provide copy.'],
@@ -76,6 +81,7 @@ const extractedResponse = {
     {
       category: 'timeline',
       kind: 'requirement',
+      basis: 'unresolved_decision',
       statement: 'The launch date is flexible.',
       status: 'unclear',
       sourceQuotations: ['The launch date is flexible.'],
@@ -93,6 +99,7 @@ const extractedResponse = {
     {
       category: 'success_criteria',
       kind: 'requirement',
+      basis: 'missing_decision',
       statement: 'Acceptance criteria are not specified.',
       status: 'missing',
       sourceQuotations: [],
@@ -186,6 +193,7 @@ describe('POST /api/briefs/analyze', () => {
         {
           category: 'project_overview',
           kind: 'requirement',
+          basis: 'explicit_requirement',
           statement:
             'A portfolio website is required to showcase the client’s video editing work.',
           status: 'confirmed',
@@ -197,6 +205,7 @@ describe('POST /api/briefs/analyze', () => {
         {
           category: 'design',
           kind: 'requirement',
+          basis: 'ambiguous_preference',
           statement: 'The requested modern design direction is undefined.',
           status: 'unclear',
           sourceQuotations: ['modern'],
@@ -344,10 +353,32 @@ describe('POST /api/briefs/analyze', () => {
     expect(response.status).toBe(503);
     expect(body).toEqual({
       error: {
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'The analysis service is temporarily unavailable.',
+        code: 'UPSTREAM_RATE_LIMITED',
+        message: 'The AI service is busy. Please wait briefly and try again.',
       },
     });
     expect(JSON.stringify(body)).not.toContain('Sensitive provider diagnostic');
+  });
+
+  it('distinguishes a provider timeout without exposing diagnostics', async () => {
+    requestStructuredJsonCompletionMock.mockRejectedValue(
+      new GroqIntegrationError('TIMEOUT_ERROR', 'Sensitive timeout detail'),
+    );
+
+    const response = await fetch(`${baseUrl}/api/briefs/analyze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ request: clientRequest }),
+    });
+    const body: unknown = await response.json();
+
+    expect(response.status).toBe(504);
+    expect(body).toEqual({
+      error: {
+        code: 'UPSTREAM_TIMEOUT',
+        message: 'The AI service took too long to respond. Please try again.',
+      },
+    });
+    expect(JSON.stringify(body)).not.toContain('Sensitive timeout detail');
   });
 });

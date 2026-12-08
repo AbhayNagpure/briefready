@@ -174,19 +174,27 @@ const english = {
       'invalid-request': 'Check your request and try again.',
       'invalid-response': 'The result could not be read. Your request is safe.',
       network: 'Could not reach the server. Check your internet and try again.',
+      'provider-rate-limit':
+        'The AI service is busy. Your request is safe. Wait a moment and try again.',
       'rate-limit': 'Too many requests. Wait a moment and try again.',
       'request-too-long':
         'Request is too long. Keep it within 30,000 characters.',
       server: 'The service is busy. Your request is safe. Try again soon.',
+      timeout:
+        'The AI service took too long. Your request is safe. Please try again.',
     },
     clarification: {
       'invalid-request': 'Check your answers and try again.',
       'invalid-response': 'The update could not be read. Your draft is safe.',
       network: 'Could not reach the server. Your draft is safe.',
+      'provider-rate-limit':
+        'The AI service is busy. Your draft and answers are safe. Wait and try again.',
       'rate-limit': 'Too many requests. Wait a moment and try again.',
       'request-too-long':
         'Original request is too long. Keep it within 30,000 characters.',
       server: 'The service is busy. Your draft and answers are safe.',
+      timeout:
+        'The AI service took too long. Your draft and answers are safe. Please try again.',
     },
     unknownAnalysis: 'Could not check this request. Please try again.',
     unknownClarification: 'Could not update the brief. Your draft is safe.',
@@ -344,19 +352,27 @@ const hinglish = {
       'invalid-request': 'Request check karke phir try karein.',
       'invalid-response': 'Result read nahi hua. Aapki request safe hai.',
       network: 'Server nahi mila. Internet check karke phir try karein.',
+      'provider-rate-limit':
+        'AI service busy hai. Aapki request safe hai. Thodi der baad try karein.',
       'rate-limit': 'Bahut requests aa gayi hain. Thodi der baad try karein.',
       'request-too-long':
         'Request bahut lambi hai. Ise 30,000 characters tak rakhein.',
       server: 'Service busy hai. Aapki request safe hai. Phir try karein.',
+      timeout:
+        'AI service ne zyada time liya. Aapki request safe hai. Phir try karein.',
     },
     clarification: {
       'invalid-request': 'Answers check karke phir try karein.',
       'invalid-response': 'Update read nahi hua. Aapka draft safe hai.',
       network: 'Server nahi mila. Aapka draft safe hai.',
+      'provider-rate-limit':
+        'AI service busy hai. Aapka draft aur answers safe hain. Thodi der baad try karein.',
       'rate-limit': 'Bahut requests aa gayi hain. Thodi der baad try karein.',
       'request-too-long':
         'Original request bahut lambi hai. Ise 30,000 characters tak rakhein.',
       server: 'Service busy hai. Aapka draft aur answers safe hain.',
+      timeout:
+        'AI service ne zyada time liya. Aapka draft aur answers safe hain. Phir try karein.',
     },
     unknownAnalysis: 'Request check nahi hui. Phir try karein.',
     unknownClarification: 'Brief update nahi hua. Aapka draft safe hai.',

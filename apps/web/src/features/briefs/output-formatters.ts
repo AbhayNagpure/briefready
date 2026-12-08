@@ -6,49 +6,38 @@ import type {
 import { TO_BE_CONFIRMED } from '../../lib/briefs-api';
 import { uiCopy, type ContentLanguage } from '../../lib/language';
 
-type BriefFieldDefinition = readonly [keyof ProjectBrief, string];
+export type BriefFieldKey = keyof ProjectBrief;
+type BriefFieldDefinition = readonly [BriefFieldKey, string];
 
-export const briefFieldGroups = [
+const briefFieldGroupKeys = [
   {
-    label: 'Project',
-    fields: [
-      ['projectName', 'Project name'],
-      ['summary', 'Summary'],
-      ['objectives', 'Objectives'],
-      ['targetAudience', 'Target audience'],
-    ],
+    labelIndex: 0,
+    fields: ['projectName', 'summary', 'objectives', 'targetAudience'],
   },
   {
-    label: 'Scope',
-    fields: [
-      ['scope', 'Scope'],
-      ['exclusions', 'Exclusions'],
-      ['functionality', 'Functionality'],
-      ['design', 'Design'],
-      ['content', 'Content'],
-    ],
+    labelIndex: 1,
+    fields: ['scope', 'exclusions', 'functionality', 'design', 'content'],
   },
   {
-    label: 'Delivery',
+    labelIndex: 2,
     fields: [
-      ['responsibilities', 'Responsibilities'],
-      ['constraints', 'Constraints'],
-      ['timeline', 'Timeline'],
-      ['budget', 'Budget'],
-      ['successCriteria', 'Success criteria'],
+      'responsibilities',
+      'constraints',
+      'timeline',
+      'budget',
+      'successCriteria',
     ],
   },
 ] as const satisfies ReadonlyArray<{
-  label: string;
-  fields: ReadonlyArray<BriefFieldDefinition>;
+  labelIndex: 0 | 1 | 2;
+  fields: readonly BriefFieldKey[];
 }>;
 
 export const briefFieldDefinitions: ReadonlyArray<BriefFieldDefinition> =
-  briefFieldGroups.flatMap(
-    ({ fields }) => fields as ReadonlyArray<BriefFieldDefinition>,
+  briefFieldGroupKeys.flatMap(({ fields }) =>
+    fields.map((key) => [key, uiCopy.english.briefFields.fields[key]] as const),
   );
 
-export type BriefFieldKey = keyof ProjectBrief;
 export type EditableBriefValues = Record<BriefFieldKey, string>;
 export type EditableDeliverable = Deliverable & { completed: boolean };
 export type EditableQuestion = ClarificationQuestion;
@@ -127,7 +116,7 @@ const documentCopy = {
   }
 >;
 
-const briefDocumentSections = [
+const briefDocumentSections: readonly BriefDocumentSection[] = [
   {
     heading: 'overview',
     fields: ['projectName', 'summary'],
@@ -148,7 +137,7 @@ const briefDocumentSections = [
   },
   { heading: 'exclusions', fields: ['exclusions'] },
   { heading: 'completion', fields: ['successCriteria'] },
-] as const satisfies readonly BriefDocumentSection[];
+];
 
 const generatedValueHeadings = {
   confirmed: new Set(['Confirmed:', 'Confirm ho chuka hai:']),
@@ -265,11 +254,12 @@ const parseBriefValue = (
   }
 
   if (foundGeneratedStructure) {
+    const unresolved = cleanLines(unresolvedLines);
+
     return {
       confirmed: cleanLines([...unclassifiedLines, ...confirmedLines]),
-      unresolved: cleanLines(unresolvedLines),
-      needsDecision:
-        foundPendingPlaceholder || cleanLines(unresolvedLines).length > 0,
+      unresolved,
+      needsDecision: foundPendingPlaceholder || unresolved.length > 0,
     };
   }
 
@@ -292,10 +282,22 @@ const parseBriefValue = (
   };
 };
 
-const formatLabeledValue = (label: string, value: string): string =>
-  value.includes('\n') || value.startsWith('- ')
+const formatLabeledValue = (label: string, value: string): string => {
+  const normalizedLabel = normalizeForComparison(label);
+  const normalizedValue = normalizeForComparison(value);
+
+  if (
+    normalizedValue === normalizedLabel ||
+    normalizedValue.startsWith(`${normalizedLabel}:`) ||
+    normalizedValue.startsWith(`${normalizedLabel} `)
+  ) {
+    return value;
+  }
+
+  return value.includes('\n') || value.startsWith('- ')
     ? `${label}:\n${value}`
     : `${label}: ${value}`;
+};
 
 const indentText = (value: string): string =>
   value
@@ -306,37 +308,10 @@ const indentText = (value: string): string =>
 export const briefFieldGroupsFor = (language: ContentLanguage) => {
   const { fields, groups } = uiCopy[language].briefFields;
 
-  return [
-    {
-      label: groups[0],
-      fields: [
-        ['projectName', fields.projectName],
-        ['summary', fields.summary],
-        ['objectives', fields.objectives],
-        ['targetAudience', fields.targetAudience],
-      ],
-    },
-    {
-      label: groups[1],
-      fields: [
-        ['scope', fields.scope],
-        ['exclusions', fields.exclusions],
-        ['functionality', fields.functionality],
-        ['design', fields.design],
-        ['content', fields.content],
-      ],
-    },
-    {
-      label: groups[2],
-      fields: [
-        ['responsibilities', fields.responsibilities],
-        ['constraints', fields.constraints],
-        ['timeline', fields.timeline],
-        ['budget', fields.budget],
-        ['successCriteria', fields.successCriteria],
-      ],
-    },
-  ] as const satisfies ReadonlyArray<{
+  return briefFieldGroupKeys.map(({ fields: fieldKeys, labelIndex }) => ({
+    label: groups[labelIndex],
+    fields: fieldKeys.map((key) => [key, fields[key]] as const),
+  })) satisfies ReadonlyArray<{
     label: string;
     fields: ReadonlyArray<BriefFieldDefinition>;
   }>;
@@ -400,8 +375,7 @@ export const formatBriefForCopy = (
     }
 
     const showFieldLabels =
-      ('showFieldLabels' in section && section.showFieldLabels === true) ||
-      sectionValues.length > 1;
+      section.showFieldLabels === true || sectionValues.length > 1;
     const content = sectionValues
       .map(({ key, value }) =>
         showFieldLabels ? formatLabeledValue(fieldLabels[key], value) : value,

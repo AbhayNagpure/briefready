@@ -24,6 +24,7 @@ import {
 import type { SuggestedClarificationQuestion } from './requirement-extraction-response.schema.js';
 
 const essentialDecisionCategories = [
+  'project_overview',
   'scope',
   'functionality',
   'responsibilities',
@@ -42,7 +43,7 @@ const questionDefinitions = {
   project_overview: {
     question: 'What are you asking us to build?',
     remainingQuestion: 'What else should we know about the project?',
-    priority: 'low',
+    priority: 'high',
   },
   objectives: {
     question: 'What should this project help you achieve?',
@@ -55,13 +56,13 @@ const questionDefinitions = {
     priority: 'medium',
   },
   scope: {
-    question: 'Which pages or work should be included?',
-    remainingQuestion: 'What other pages or work should be included?',
+    question: 'What work should be included?',
+    remainingQuestion: 'What other work should be included?',
     priority: 'high',
   },
   functionality: {
-    question: 'What should people be able to do?',
-    remainingQuestion: 'What else should people be able to do?',
+    question: 'What must the finished project do?',
+    remainingQuestion: 'What else must the finished project do?',
     priority: 'high',
   },
   content: {
@@ -75,8 +76,8 @@ const questionDefinitions = {
     priority: 'low',
   },
   technical: {
-    question: 'Do you have any platform or hosting needs?',
-    remainingQuestion: 'What other platform or hosting details matter?',
+    question: 'Are any technical limits already decided?',
+    remainingQuestion: 'What other technical limits are already decided?',
     priority: 'medium',
   },
   responsibilities: {
@@ -117,7 +118,7 @@ const hinglishQuestionDefinitions = {
   project_overview: {
     question: 'Aap kya banana chahte hain?',
     remainingQuestion: 'Project ke baare mein aur kya decide karna hai?',
-    priority: 'low',
+    priority: 'high',
   },
   objectives: {
     question: 'Is project se aap kya result chahte hain?',
@@ -130,8 +131,8 @@ const hinglishQuestionDefinitions = {
     priority: 'medium',
   },
   scope: {
-    question: 'Project mein kaun se pages ya kaam chahiye?',
-    remainingQuestion: 'Project mein aur kaun se pages ya kaam chahiye?',
+    question: 'Project mein kaunsa kaam chahiye?',
+    remainingQuestion: 'Project mein aur kaunsa kaam chahiye?',
     priority: 'high',
   },
   functionality: {
@@ -442,17 +443,55 @@ const createDeliverables = (
         deliverableCategories.has(requirement.category) &&
         !exclusionRequirementIds.has(requirement.id),
     )
-    .map((requirement, index) =>
-      deliverableSchema.parse({
-        id: `deliverable-${index + 1}`,
-        name: requirement.label,
+    .map((requirement) => {
+      const name = requirement.value
+        .replace(/^(?:a|an|the)\s+/iu, '')
+        .replace(/\s+(?:is|are)\s+required[.!]?$/iu, '')
+        .replace(/[.!?]+$/u, '')
+        .trim()
+        .replace(/^./u, (firstCharacter) =>
+          firstCharacter.toLocaleUpperCase('en-IN'),
+        );
+
+      return deliverableSchema.parse({
+        id: `deliverable-${requirement.id.replace(/^requirement-/u, '')}`,
+        name,
         description: requirement.value,
         requirementIds: [requirement.id],
-      }),
-    );
+      });
+    });
 
-type PendingQuestion = SuggestedClarificationQuestion & {
+type QuestionCandidate = SuggestedClarificationQuestion & {
   requirementIds: string[];
+};
+
+const deduplicateQuestions = (
+  questions: readonly QuestionCandidate[],
+): QuestionCandidate[] => {
+  const questionsByText = new Map<string, QuestionCandidate>();
+
+  for (const question of questions) {
+    const key = question.question.trim().toLocaleLowerCase('en-IN');
+    const existing = questionsByText.get(key);
+
+    if (existing === undefined) {
+      questionsByText.set(key, question);
+      continue;
+    }
+
+    questionsByText.set(key, {
+      ...existing,
+      priority:
+        priorityRank[question.priority] < priorityRank[existing.priority]
+          ? question.priority
+          : existing.priority,
+      requirementIds: [
+        ...new Set([...existing.requirementIds, ...question.requirementIds]),
+      ],
+    });
+  }
+
+  return [...questionsByText.values()];
 };
 
 const createClarificationQuestions = (
@@ -462,8 +501,8 @@ const createClarificationQuestions = (
 ) => {
   const definitions =
     language === 'hinglish' ? hinglishQuestionDefinitions : questionDefinitions;
-  const pendingQuestions: PendingQuestion[] = [];
-  const fallbackIdsByCategory = new Map<RequirementCategory, string[]>();
+  const questionCandidates: QuestionCandidate[] = [];
+  const unsuggestedIdsByCategory = new Map<RequirementCategory, string[]>();
 
   for (const requirement of requirements) {
     if (requirement.status === 'confirmed') {
@@ -472,19 +511,19 @@ const createClarificationQuestions = (
 
     const suggestion = suggestions?.get(requirement.id);
     if (suggestion !== undefined) {
-      pendingQuestions.push({
+      questionCandidates.push({
         ...suggestion,
         requirementIds: [requirement.id],
       });
       continue;
     }
 
-    const ids = fallbackIdsByCategory.get(requirement.category) ?? [];
+    const ids = unsuggestedIdsByCategory.get(requirement.category) ?? [];
     ids.push(requirement.id);
-    fallbackIdsByCategory.set(requirement.category, ids);
+    unsuggestedIdsByCategory.set(requirement.category, ids);
   }
 
-  for (const [category, requirementIds] of fallbackIdsByCategory) {
+  for (const [category, requirementIds] of unsuggestedIdsByCategory) {
     const hasConfirmedInformation = requirements.some(
       (requirement) =>
         requirement.status === 'confirmed' &&
@@ -494,7 +533,7 @@ const createClarificationQuestions = (
     );
     const definition = definitions[category];
 
-    pendingQuestions.push({
+    questionCandidates.push({
       question: hasConfirmedInformation
         ? definition.remainingQuestion
         : definition.question,
@@ -505,36 +544,11 @@ const createClarificationQuestions = (
     });
   }
 
-  pendingQuestions.sort(
+  questionCandidates.sort(
     (left, right) => priorityRank[left.priority] - priorityRank[right.priority],
   );
 
-  const questionsByText = new Map<string, PendingQuestion>();
-  for (const pendingQuestion of pendingQuestions) {
-    const key = pendingQuestion.question.trim().toLocaleLowerCase('en-IN');
-    const existing = questionsByText.get(key);
-
-    if (existing === undefined) {
-      questionsByText.set(key, pendingQuestion);
-      continue;
-    }
-
-    questionsByText.set(key, {
-      ...existing,
-      priority:
-        priorityRank[pendingQuestion.priority] < priorityRank[existing.priority]
-          ? pendingQuestion.priority
-          : existing.priority,
-      requirementIds: [
-        ...new Set([
-          ...existing.requirementIds,
-          ...pendingQuestion.requirementIds,
-        ]),
-      ],
-    });
-  }
-
-  return [...questionsByText.values()].map((question, index) =>
+  return deduplicateQuestions(questionCandidates).map((question, index) =>
     clarificationQuestionSchema.parse({
       id: `question-${index + 1}`,
       ...question,

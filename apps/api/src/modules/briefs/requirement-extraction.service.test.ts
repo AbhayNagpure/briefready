@@ -33,6 +33,7 @@ const validResponse = {
     {
       category: 'functionality',
       kind: 'requirement',
+      basis: 'explicit_requirement',
       statement: 'Customers must be able to book appointments online.',
       status: 'confirmed',
       sourceQuotations: ['Customers must be able to book appointments online.'],
@@ -41,6 +42,7 @@ const validResponse = {
     {
       category: 'timeline',
       kind: 'requirement',
+      basis: 'missing_decision',
       statement: 'The required launch date is not specified.',
       status: 'missing',
       sourceQuotations: [],

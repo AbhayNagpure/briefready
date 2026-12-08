@@ -63,6 +63,26 @@ export function ClarificationFlow({
   const isCustomAnswer = answerModes[currentQuestion.id] === 'custom';
   const suggestedAnswers = currentQuestion.suggestedAnswers.slice(0, 3);
 
+  const savedAnswerFor = (question: ClarificationQuestion): string => {
+    const response = responses[question.id];
+    return (
+      answerDrafts[question.id] ??
+      (response?.status === 'answered' ? response.answer : '')
+    );
+  };
+
+  const selectAnswer = (mode: AnswerMode, value: string) => {
+    setAnswerModes((current) => ({
+      ...current,
+      [currentQuestion.id]: mode,
+    }));
+    setAnswerText(value);
+    setAnswerDrafts((current) => ({
+      ...current,
+      [currentQuestion.id]: value,
+    }));
+  };
+
   const moveForward = (response: ClarificationAnswer) => {
     setResponses((current) => ({
       ...current,
@@ -76,10 +96,9 @@ export function ClarificationFlow({
 
     const nextIndex = currentIndex + 1;
     setCurrentIndex(nextIndex);
-    const nextResponse = responses[questions[nextIndex]?.id ?? ''];
+    const nextQuestion = questions[nextIndex];
     setAnswerText(
-      answerDrafts[questions[nextIndex]?.id ?? ''] ??
-        (nextResponse?.status === 'answered' ? nextResponse.answer : ''),
+      nextQuestion === undefined ? '' : savedAnswerFor(nextQuestion),
     );
   };
 
@@ -89,12 +108,8 @@ export function ClarificationFlow({
       return;
     }
 
-    const response = responses[question.id];
     setCurrentIndex(index);
-    setAnswerText(
-      answerDrafts[question.id] ??
-        (response?.status === 'answered' ? response.answer : ''),
-    );
+    setAnswerText(savedAnswerFor(question));
     setReturnToReview(returnAfterEdit);
     setIsReviewing(false);
   };
@@ -112,14 +127,12 @@ export function ClarificationFlow({
         aria-labelledby="clarification-review-heading"
       >
         <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
-          <div>
-            <h3
-              id="clarification-review-heading"
-              className="text-base font-medium"
-            >
-              {copy.review}
-            </h3>
-          </div>
+          <h3
+            id="clarification-review-heading"
+            className="text-base font-medium"
+          >
+            {copy.review}
+          </h3>
           <button
             type="button"
             className="text-sm font-medium text-text-secondary underline-offset-4 hover:text-foreground hover:underline disabled:cursor-not-allowed disabled:opacity-50"
@@ -269,17 +282,7 @@ export function ClarificationFlow({
                     : 'border-border bg-background hover:border-border-strong hover:bg-surface-subtle'
                 }`}
                 aria-pressed={isSelected}
-                onClick={() => {
-                  setAnswerModes((current) => ({
-                    ...current,
-                    [currentQuestion.id]: 'suggested',
-                  }));
-                  setAnswerText(option.label);
-                  setAnswerDrafts((current) => ({
-                    ...current,
-                    [currentQuestion.id]: option.label,
-                  }));
-                }}
+                onClick={() => selectAnswer('suggested', option.label)}
               >
                 <span
                   aria-hidden="true"
@@ -314,15 +317,7 @@ export function ClarificationFlow({
             aria-pressed={isCustomAnswer}
             onClick={() => {
               const customDraft = customDrafts[currentQuestion.id] ?? '';
-              setAnswerModes((current) => ({
-                ...current,
-                [currentQuestion.id]: 'custom',
-              }));
-              setAnswerText(customDraft);
-              setAnswerDrafts((current) => ({
-                ...current,
-                [currentQuestion.id]: customDraft,
-              }));
+              selectAnswer('custom', customDraft);
             }}
           >
             <span
