@@ -52,6 +52,7 @@ const request = {
 const createCompletion = (
   content: string | null,
   finishReason: Groq.Chat.ChatCompletion.Choice['finish_reason'] = 'stop',
+  usage?: Groq.CompletionUsage,
 ): Groq.Chat.ChatCompletion => ({
   id: 'completion-1',
   choices: [
@@ -68,6 +69,7 @@ const createCompletion = (
   created: 0,
   model: 'test-model',
   object: 'chat.completion',
+  ...(usage === undefined ? {} : { usage }),
 });
 
 const expectIntegrationError = async (
@@ -106,7 +108,12 @@ const expectRetriedIntegrationError = async (
 
 describe('createGroqStructuredJsonRequester', () => {
   it('requests and parses a structured JSON completion', async () => {
-    const complete = vi.fn(async () => createCompletion('{"result":"ok"}'));
+    const complete = vi.fn<
+      (
+        parameters: ChatCompletionCreateParamsNonStreaming,
+        options: { signal: AbortSignal; timeout: number },
+      ) => Promise<Groq.Chat.ChatCompletion>
+    >(async () => createCompletion('{"result":"ok"}'));
     const requestStructuredJson = createGroqStructuredJsonRequester(
       complete,
       'test-model',
@@ -139,6 +146,37 @@ describe('createGroqStructuredJsonRequester', () => {
         timeout: 20_000,
       },
     );
+    expect(complete.mock.calls[0]?.[0]).not.toHaveProperty(
+      'max_completion_tokens',
+    );
+  });
+
+  it('uses low reasoning effort for GPT-OSS 120B without changing strict output', async () => {
+    const complete = vi.fn<
+      (
+        parameters: ChatCompletionCreateParamsNonStreaming,
+        options: { signal: AbortSignal; timeout: number },
+      ) => Promise<Groq.Chat.ChatCompletion>
+    >(async () => createCompletion('{"result":"ok"}'));
+    const requestStructuredJson = createGroqStructuredJsonRequester(
+      complete,
+      'openai/gpt-oss-120b',
+    );
+
+    await requestStructuredJson(request);
+
+    expect(complete.mock.calls[0]?.[0]).toMatchObject({
+      model: 'openai/gpt-oss-120b',
+      reasoning_effort: 'low',
+      response_format: {
+        type: 'json_schema',
+        json_schema: { strict: true },
+      },
+    });
+    expect(complete.mock.calls[0]?.[0]).not.toHaveProperty(
+      'max_completion_tokens',
+    );
+    expect(complete.mock.calls[0]?.[0]).not.toHaveProperty('max_tokens');
   });
 
   it.each([
@@ -215,18 +253,109 @@ describe('createGroqStructuredJsonRequester', () => {
     expect(complete).toHaveBeenCalledOnce();
   });
 
-  it('maps rate limits to a safe integration error', async () => {
+  it('does not retry rate limits and retains sanitized retry metadata', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const providerError = new RateLimitError(
       429,
       {},
       'provider rate-limit details',
-      new Headers(),
+      new Headers({
+        'retry-after': '17',
+        'x-should-retry': 'true',
+        'x-ratelimit-limit-requests': '1000',
+        'x-ratelimit-remaining-requests': '0',
+        'x-ratelimit-reset-requests': '2m59.56s',
+      }),
     );
-    await expectRetriedIntegrationError(
-      providerError,
-      'RATE_LIMIT_ERROR',
-      'Groq rate limit exceeded',
+    const complete = vi.fn(async () => Promise.reject(providerError));
+    const requestStructuredJson = createGroqStructuredJsonRequester(
+      complete,
+      'test-model',
     );
+
+    await expect(requestStructuredJson(request)).rejects.toMatchObject({
+      code: 'RATE_LIMIT_ERROR',
+      message: 'Groq rate limit exceeded',
+      retryAfterSeconds: 17,
+    });
+    expect(complete).toHaveBeenCalledOnce();
+    expect(info).toHaveBeenCalledWith('Groq rate-limit metadata', {
+      retryAfterSeconds: 17,
+      limitRequests: 1000,
+      limitTokens: undefined,
+      remainingRequests: 0,
+      remainingTokens: undefined,
+      resetRequests: '2m59.56s',
+      resetTokens: undefined,
+    });
+    expect(JSON.stringify(info.mock.calls)).not.toContain(
+      'provider rate-limit details',
+    );
+  });
+
+  it('accepts an HTTP-date Retry-After value', async () => {
+    vi.setSystemTime(new Date('2026-12-08T10:00:00.000Z'));
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const providerError = new RateLimitError(
+      429,
+      {},
+      'provider rate-limit details',
+      new Headers({ 'retry-after': 'Tue, 08 Dec 2026 10:00:09 GMT' }),
+    );
+    const requestStructuredJson = createGroqStructuredJsonRequester(
+      async () => Promise.reject(providerError),
+      'test-model',
+    );
+
+    await expect(requestStructuredJson(request)).rejects.toMatchObject({
+      code: 'RATE_LIMIT_ERROR',
+      retryAfterSeconds: 9,
+    });
+  });
+
+  it('does not retry a generic HTTP 429 when retry is requested', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const providerError = new APIError(
+      429,
+      {},
+      'provider rate-limit details',
+      new Headers({ 'x-should-retry': 'true' }),
+    );
+    const complete = vi.fn(async () => Promise.reject(providerError));
+    const requestStructuredJson = createGroqStructuredJsonRequester(
+      complete,
+      'test-model',
+    );
+
+    await expect(requestStructuredJson(request)).rejects.toMatchObject({
+      code: 'RATE_LIMIT_ERROR',
+    });
+    expect(complete).toHaveBeenCalledOnce();
+  });
+
+  it('records only sanitized token counts', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const requestStructuredJson = createGroqStructuredJsonRequester(
+      async () =>
+        createCompletion('{"result":"ok"}', 'stop', {
+          prompt_tokens: 120,
+          completion_tokens: 30,
+          total_tokens: 150,
+        }),
+      'test-model',
+    );
+
+    await requestStructuredJson(request);
+
+    expect(info).toHaveBeenCalledWith('Groq token usage', {
+      promptTokens: 120,
+      completionTokens: 30,
+      totalTokens: 150,
+    });
+    const logged = JSON.stringify(info.mock.calls);
+    expect(logged).not.toContain(request.systemInstructions);
+    expect(logged).not.toContain(request.userMessages[0]);
+    expect(logged).not.toContain('test-api-key');
   });
 
   it('maps timeouts to a safe integration error', async () => {

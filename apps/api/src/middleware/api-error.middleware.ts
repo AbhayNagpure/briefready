@@ -145,6 +145,12 @@ export const apiErrorHandler: ErrorRequestHandler = (
 
   if (error instanceof GroqIntegrationError) {
     const failure = providerFailure(error);
+    if (
+      error.code === 'RATE_LIMIT_ERROR' &&
+      error.retryAfterSeconds !== undefined
+    ) {
+      response.setHeader('Retry-After', String(error.retryAfterSeconds));
+    }
     sendError(response, failure.status, {
       error: {
         code: failure.code,

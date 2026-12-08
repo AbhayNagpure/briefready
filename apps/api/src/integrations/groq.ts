@@ -58,13 +58,107 @@ export type GroqIntegrationErrorCode =
 
 export class GroqIntegrationError extends Error {
   readonly code: GroqIntegrationErrorCode;
+  readonly retryAfterSeconds?: number;
 
-  constructor(code: GroqIntegrationErrorCode, message: string) {
+  constructor(
+    code: GroqIntegrationErrorCode,
+    message: string,
+    retryAfterSeconds?: number,
+  ) {
     super(message);
     this.name = 'GroqIntegrationError';
     this.code = code;
+    if (retryAfterSeconds !== undefined) {
+      this.retryAfterSeconds = retryAfterSeconds;
+    }
   }
 }
+
+const parseRetryAfterSeconds = (
+  headers: Headers | undefined,
+): number | undefined => {
+  const value = headers?.get('retry-after')?.trim();
+  if (value === undefined || value.length === 0) {
+    return undefined;
+  }
+
+  if (/^\d+$/u.test(value)) {
+    const seconds = Number(value);
+    return Number.isSafeInteger(seconds) ? seconds : undefined;
+  }
+
+  const retryAt = Date.parse(value);
+  if (!Number.isFinite(retryAt)) {
+    return undefined;
+  }
+
+  return Math.max(0, Math.ceil((retryAt - Date.now()) / 1_000));
+};
+
+const nonNegativeIntegerHeader = (
+  headers: Headers | undefined,
+  name: string,
+): number | undefined => {
+  const value = headers?.get(name)?.trim();
+  if (value === undefined || !/^\d+$/u.test(value)) {
+    return undefined;
+  }
+
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
+};
+
+const durationHeader = (
+  headers: Headers | undefined,
+  name: string,
+): string | undefined => {
+  const value = headers?.get(name)?.trim();
+  return value !== undefined && /^(?:\d+(?:\.\d+)?(?:ms|s|m|h))+$/u.test(value)
+    ? value
+    : undefined;
+};
+
+const recordRateLimitMetadata = (
+  headers: Headers | undefined,
+  retryAfterSeconds: number | undefined,
+): void => {
+  const metadata = {
+    retryAfterSeconds,
+    limitRequests: nonNegativeIntegerHeader(
+      headers,
+      'x-ratelimit-limit-requests',
+    ),
+    limitTokens: nonNegativeIntegerHeader(headers, 'x-ratelimit-limit-tokens'),
+    remainingRequests: nonNegativeIntegerHeader(
+      headers,
+      'x-ratelimit-remaining-requests',
+    ),
+    remainingTokens: nonNegativeIntegerHeader(
+      headers,
+      'x-ratelimit-remaining-tokens',
+    ),
+    resetRequests: durationHeader(headers, 'x-ratelimit-reset-requests'),
+    resetTokens: durationHeader(headers, 'x-ratelimit-reset-tokens'),
+  };
+
+  console.info('Groq rate-limit metadata', metadata);
+};
+
+const recordTokenUsage = (completion: ChatCompletion): void => {
+  const usage = completion.usage;
+  if (usage === undefined) {
+    return;
+  }
+
+  const safeTokenCount = (value: number): number | undefined =>
+    Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+
+  console.info('Groq token usage', {
+    promptTokens: safeTokenCount(usage.prompt_tokens),
+    completionTokens: safeTokenCount(usage.completion_tokens),
+    totalTokens: safeTokenCount(usage.total_tokens),
+  });
+};
 
 const validateRequest = ({
   systemInstructions,
@@ -111,10 +205,16 @@ const mapProviderError = (error: unknown): GroqIntegrationError => {
     );
   }
 
-  if (error instanceof RateLimitError) {
+  if (
+    error instanceof RateLimitError ||
+    (error instanceof APIError && error.status === 429)
+  ) {
+    const retryAfterSeconds = parseRetryAfterSeconds(error.headers);
+    recordRateLimitMetadata(error.headers, retryAfterSeconds);
     return new GroqIntegrationError(
       'RATE_LIMIT_ERROR',
       'Groq rate limit exceeded',
+      retryAfterSeconds,
     );
   }
 
@@ -161,6 +261,12 @@ const isTransientProviderError = (error: unknown): boolean => {
     return false;
   }
 
+  // A second quota-consuming request makes 429 failures worse. Surface the
+  // provider's Retry-After guidance instead of retrying automatically.
+  if (error.status === 429) {
+    return false;
+  }
+
   const shouldRetry = error.headers?.get('x-should-retry');
 
   if (shouldRetry === 'true') {
@@ -174,7 +280,6 @@ const isTransientProviderError = (error: unknown): boolean => {
   return (
     error.status === 408 ||
     error.status === 409 ||
-    error.status === 429 ||
     (typeof error.status === 'number' && error.status >= 500)
   );
 };
@@ -311,6 +416,9 @@ export const createGroqStructuredJsonRequester = (
     try {
       const parameters: ChatCompletionCreateParamsNonStreaming = {
         model,
+        ...(model === 'openai/gpt-oss-120b'
+          ? { reasoning_effort: 'low' as const }
+          : {}),
         messages: [
           { role: 'system', content: systemInstructions },
           ...userMessages.map((content) => ({
@@ -347,6 +455,7 @@ export const createGroqStructuredJsonRequester = (
             deadline,
           ]);
 
+          recordTokenUsage(completion);
           return parseCompletion(completion);
         } catch (error) {
           if (error instanceof GroqIntegrationError) {

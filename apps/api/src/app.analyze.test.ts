@@ -340,6 +340,7 @@ describe('POST /api/briefs/analyze', () => {
       new GroqIntegrationError(
         'RATE_LIMIT_ERROR',
         'Sensitive provider diagnostic',
+        23,
       ),
     );
 
@@ -351,6 +352,7 @@ describe('POST /api/briefs/analyze', () => {
     const body: unknown = await response.json();
 
     expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('23');
     expect(body).toEqual({
       error: {
         code: 'UPSTREAM_RATE_LIMITED',
