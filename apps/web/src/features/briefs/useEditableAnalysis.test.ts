@@ -155,4 +155,45 @@ describe('editable analysis reconciliation', () => {
       },
     ]);
   });
+
+  it('preserves manual edits and completion state when scope approval updates the analysis', () => {
+    const currentBrief = {
+      ...briefValues('Before approval'),
+      scope: 'Manually organised scope',
+    };
+    const approvedBrief = {
+      ...briefValues('After approval'),
+      scope: 'Essential:\n- Portfolio website',
+    };
+    const currentDeliverables = [
+      {
+        id: 'deliverable-1',
+        name: 'Edited website delivery',
+        description: 'Keep this manual description',
+        requirementIds: ['requirement-1'],
+        completed: true,
+      },
+    ];
+    const incomingDeliverables = [
+      {
+        id: 'deliverable-1',
+        name: 'Portfolio website',
+        description: 'Build a portfolio website',
+        requirementIds: ['requirement-1'],
+        completed: false,
+      },
+    ];
+
+    expect(
+      reconcileBriefValues(currentBrief, approvedBrief, new Set(['scope']))
+        .scope,
+    ).toBe('Manually organised scope');
+    expect(
+      reconcileDeliverables(
+        currentDeliverables,
+        incomingDeliverables,
+        new Set(['requirement-1']),
+      ),
+    ).toEqual(currentDeliverables);
+  });
 });

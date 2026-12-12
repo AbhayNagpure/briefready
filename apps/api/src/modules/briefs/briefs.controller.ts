@@ -6,6 +6,12 @@ import {
   interviewNextRequestSchema,
   interviewNextResponseSchema,
 } from '../../contracts/http/interview.js';
+import {
+  scopeApprovalRequestSchema,
+  scopeApprovalResponseSchema,
+  scopeNegotiationRequestSchema,
+  scopeNegotiationResponseSchema,
+} from '../../contracts/http/scope-negotiation.js';
 import { RequestValidationError } from '../../middleware/api-error.middleware.js';
 import { analyzeClientRequest } from './analysis.service.js';
 import { clarifyBrief } from './clarification.service.js';
@@ -13,6 +19,8 @@ import {
   advanceInterview,
   InterviewTransitionError,
 } from './interview.service.js';
+import { generateScopeNegotiation } from './scope-negotiation-generation.service.js';
+import { approveScopeProposal } from './scope-negotiation.service.js';
 
 const validationDetails = (
   issues: readonly { path: PropertyKey[]; message: string }[],
@@ -108,6 +116,58 @@ export const advanceInterviewHandler: RequestHandler = async (
   try {
     const result = await advanceInterview(validationResult.data);
     response.status(200).json(interviewNextResponseSchema.parse(result));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const negotiateScopeHandler: RequestHandler = async (
+  request,
+  response,
+  next,
+) => {
+  const validationResult = scopeNegotiationRequestSchema.safeParse(
+    request.body,
+  );
+
+  if (!validationResult.success) {
+    next(
+      new RequestValidationError(
+        validationDetails(validationResult.error.issues),
+      ),
+    );
+    return;
+  }
+
+  try {
+    const negotiation = await generateScopeNegotiation(validationResult.data);
+    response
+      .status(200)
+      .json(scopeNegotiationResponseSchema.parse(negotiation));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const approveScopeHandler: RequestHandler = (
+  request,
+  response,
+  next,
+) => {
+  const validationResult = scopeApprovalRequestSchema.safeParse(request.body);
+
+  if (!validationResult.success) {
+    next(
+      new RequestValidationError(
+        validationDetails(validationResult.error.issues),
+      ),
+    );
+    return;
+  }
+
+  try {
+    const result = approveScopeProposal(validationResult.data);
+    response.status(200).json(scopeApprovalResponseSchema.parse(result));
   } catch (error) {
     next(error);
   }

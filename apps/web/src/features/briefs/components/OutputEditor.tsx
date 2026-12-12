@@ -9,6 +9,7 @@ import {
   ListChecks,
   MessageCircleQuestion,
   Pencil,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -17,6 +18,7 @@ import { Button } from '../../../components/ui/Button';
 import type {
   AnalyzeResponse,
   InterviewSnapshot,
+  ScopeNegotiation,
 } from '../../../lib/briefs-api';
 import {
   languageName,
@@ -28,12 +30,15 @@ import {
   formatBriefForCopy,
   formatDeliverablesForCopy,
   formatQuestionsForCopy,
+  formatScopeProposalForCopy,
   type BriefFieldKey,
+  type ScopePriorityAssignments,
 } from '../output-formatters';
 import type { useEditableAnalysis } from '../useEditableAnalysis';
 import { ClarificationFlow } from './ClarificationFlow';
+import { ScopeNegotiationPanel } from './ScopeNegotiationPanel';
 
-type OutputSection = 'brief' | 'deliverables' | 'questions';
+type OutputSection = 'brief' | 'deliverables' | 'questions' | 'scope';
 type CopyStatus = 'copied' | 'error' | 'idle';
 
 const copyText = async (text: string): Promise<void> => {
@@ -64,14 +69,23 @@ type OutputEditorProps = {
   clarificationError: string | null;
   editor: ReturnType<typeof useEditableAnalysis>;
   interviewSnapshot: InterviewSnapshot | null;
+  isApplyingScope: boolean;
   isClarifying: boolean;
+  isNegotiatingScope: boolean;
   language: ContentLanguage;
+  onApproveScope: (
+    proposalId: string,
+    priorities: ScopePriorityAssignments,
+  ) => Promise<boolean>;
+  onGenerateScopeOptions: () => Promise<boolean>;
   onInterviewAccept: () => Promise<boolean>;
   onInterviewAnswer: (answer: string) => Promise<boolean>;
   onInterviewFinish: () => Promise<boolean>;
   onInterviewResume: () => Promise<boolean>;
   onInterviewSkip: () => Promise<boolean>;
   onInterviewStart: () => Promise<boolean>;
+  scopeNegotiation: ScopeNegotiation | null;
+  scopeNegotiationError: string | null;
 };
 
 type BriefValueDisplayProps = {
@@ -159,14 +173,20 @@ export function OutputEditor({
   clarificationError,
   editor,
   interviewSnapshot,
+  isApplyingScope,
   isClarifying,
+  isNegotiatingScope,
   language,
+  onApproveScope,
+  onGenerateScopeOptions,
   onInterviewAccept,
   onInterviewAnswer,
   onInterviewFinish,
   onInterviewResume,
   onInterviewSkip,
   onInterviewStart,
+  scopeNegotiation,
+  scopeNegotiationError,
 }: OutputEditorProps) {
   const copy = uiCopy[language];
   const sections = [
@@ -176,6 +196,11 @@ export function OutputEditor({
       id: 'questions',
       label: copy.output.questions,
       icon: MessageCircleQuestion,
+    },
+    {
+      id: 'scope',
+      label: copy.output.scopePlan,
+      icon: SlidersHorizontal,
     },
   ] as const satisfies ReadonlyArray<{
     id: OutputSection;
@@ -223,6 +248,8 @@ export function OutputEditor({
         return formatDeliverablesForCopy(editor.deliverables, language);
       case 'questions':
         return formatQuestionsForCopy(editor.questions, language);
+      case 'scope':
+        return editor.briefValues.scope;
     }
   };
 
@@ -267,6 +294,39 @@ export function OutputEditor({
       return nextGroups;
     });
   };
+
+  const copyScopeProposal = async (
+    proposalId: string,
+    priorities: ScopePriorityAssignments,
+  ): Promise<boolean> => {
+    const proposal = scopeNegotiation?.proposals.find(
+      ({ id }) => id === proposalId,
+    );
+
+    if (proposal === undefined) {
+      return false;
+    }
+
+    try {
+      await copyText(
+        formatScopeProposalForCopy(
+          analysis,
+          proposal,
+          priorities,
+          language,
+          editor.deliverables,
+        ),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const agreeScopeProposal = (
+    proposalId: string,
+    priorities: ScopePriorityAssignments,
+  ) => onApproveScope(proposalId, priorities);
 
   return (
     <section
@@ -741,6 +801,26 @@ export function OutputEditor({
                 </div>
               )}
             </div>
+          ) : null}
+
+          {activeSection === 'scope' ? (
+            <ScopeNegotiationPanel
+              key={
+                scopeNegotiation?.analysisFingerprint ??
+                analysis.scopeOverlay?.analysisFingerprint ??
+                'scope-negotiation'
+              }
+              analysis={analysis}
+              deliverables={editor.deliverables}
+              error={scopeNegotiationError}
+              isApplying={isApplyingScope}
+              isGenerating={isNegotiatingScope}
+              language={language}
+              negotiation={scopeNegotiation}
+              onAgree={agreeScopeProposal}
+              onCopy={copyScopeProposal}
+              onGenerate={onGenerateScopeOptions}
+            />
           ) : null}
         </div>
       </div>

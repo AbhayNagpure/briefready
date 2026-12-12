@@ -11,6 +11,10 @@ import type { Requirement } from '../../contracts/http/requirements.js';
 import { GroqIntegrationError } from '../../integrations/groq.js';
 import { buildStructuredBrief } from './brief-builder.service.js';
 import { clarifyBrief } from './clarification.service.js';
+import {
+  approveScopeProposal,
+  createScopeAnalysisFingerprint,
+} from './scope-negotiation.service.js';
 
 const originalRequest = 'Build a portfolio website. Launch in June.';
 const originalEvidence = (excerpt: string) => ({
@@ -79,6 +83,14 @@ if (functionalityQuestion === undefined) {
   throw new Error('Expected a functionality question fixture');
 }
 
+const responsibilitiesQuestion = previousAnalysis.clarificationQuestions.find(
+  ({ requirementIds }) => requirementIds.includes('requirement-4'),
+);
+
+if (responsibilitiesQuestion === undefined) {
+  throw new Error('Expected a responsibilities question fixture');
+}
+
 const request = (
   answer: ClarifyRequest['answers'][number],
 ): ClarifyRequest => ({
@@ -136,6 +148,77 @@ describe('clarifyBrief', () => {
       expect.objectContaining({
         id: 'requirement-1',
         value: 'Build a portfolio website.',
+      }),
+    );
+  });
+
+  it('invalidates approved scope priorities after responsibilities change', async () => {
+    const priorities = previousAnalysis.deliverables.flatMap(
+      ({ requirementIds }) =>
+        requirementIds.map((requirementId) => ({
+          requirementId,
+          priority: 'essential' as const,
+        })),
+    );
+    const negotiation = {
+      analysisFingerprint: createScopeAnalysisFingerprint(previousAnalysis),
+      findings: [],
+      proposals: [
+        {
+          id: 'proposal-1',
+          title: 'Core scope',
+          summary: 'Keep the confirmed website work essential.',
+          priorities,
+          tradeoffs: [
+            {
+              benefit: 'Keeps confirmed work visible.',
+              compromise: 'Other decisions remain open.',
+            },
+          ],
+        },
+      ],
+    };
+    const negotiatedAnalysis = approveScopeProposal({
+      analysis: previousAnalysis,
+      negotiation,
+      action: { type: 'approve', proposalId: 'proposal-1' },
+    }).analysis;
+    const answer = 'The client will provide the portfolio content.';
+    extractRequirementsMock.mockResolvedValue([
+      {
+        category: 'responsibilities',
+        kind: 'requirement',
+        basis: 'explicit_requirement',
+        statement: answer,
+        status: 'confirmed',
+        sourceQuotations: [answer],
+        suggestedClarificationQuestion: null,
+      },
+    ]);
+
+    const result = await clarifyBrief({
+      language: 'english',
+      originalRequest,
+      previousAnalysis: negotiatedAnalysis,
+      previousAnswers: [],
+      answers: [
+        {
+          questionId: responsibilitiesQuestion.id,
+          question: responsibilitiesQuestion.question,
+          status: 'answered',
+          answer,
+        },
+      ],
+    });
+
+    expect(result.analysis.scopeOverlay).toBeUndefined();
+    expect(result.analysis.deliverables.map(({ id }) => id)).toEqual(
+      negotiatedAnalysis.deliverables.map(({ id }) => id),
+    );
+    expect(result.analysis.requirements).toContainEqual(
+      expect.objectContaining({
+        id: 'requirement-1',
+        evidence: [originalEvidence('Build a portfolio website.')],
       }),
     );
   });

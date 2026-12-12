@@ -113,6 +113,7 @@ const english = {
     brief: 'Brief',
     deliverables: 'Work list',
     questions: 'Questions',
+    scopePlan: 'Scope plan',
     ready: 'Ready',
     unclear: 'Needs an answer',
     missing: 'Not shared',
@@ -171,6 +172,53 @@ const english = {
     reviewAnswers: 'Review answers',
     next: 'Next',
   },
+  negotiation: {
+    title: 'Plan the scope',
+    description:
+      'Compare practical ways to organise the confirmed work. Your original requirements stay unchanged.',
+    create: 'Create options',
+    creating: 'Creating options',
+    tryAgain: 'Try again',
+    findings: 'Things to check',
+    potentialConflict: 'Potential conflict',
+    missingInformation: 'Missing information',
+    noFindings: 'No clear conflict was found in the shared details.',
+    noConfirmedWork: 'Confirm at least one work item before planning scope.',
+    missingBudget: 'Budget is still open.',
+    missingDeadline: 'Deadline is still open.',
+    alternatives: 'Scope options',
+    option: (index: number) => `Option ${index}`,
+    chooseOption: 'Customise this option',
+    selectedOption: 'Selected option',
+    essential: 'Essential',
+    optional: 'Optional',
+    deferred: 'Deferred',
+    noItems: 'No items',
+    tradeoffs: 'Trade-offs',
+    benefit: 'Benefit',
+    compromise: 'Compromise',
+    originalScope: 'Original requested scope',
+    customise: 'Customise scope',
+    moveTo: 'Priority',
+    draft: 'Draft',
+    awaiting: 'Awaiting client approval',
+    agreedStatus: 'Agreed',
+    statusLabel: 'Proposal status',
+    copyProposal: 'Copy proposal',
+    copiedProposal: 'Proposal copied',
+    copyFailed: 'Copy did not work. Please try again.',
+    agree: 'Mark as agreed',
+    confirmAgreement: 'Confirm agreed scope?',
+    confirmAgreementDescription:
+      'Only confirm after the client has approved this exact scope.',
+    cancel: 'Cancel',
+    confirm: 'Confirm agreement',
+    applying: 'Saving agreement',
+    approved: 'Approved scope',
+    approvedDescription:
+      'This priority plan is approved. The original client requirements and evidence are unchanged.',
+    refresh: 'Create new options',
+  },
   dialog: {
     title: 'Start a new brief?',
     description:
@@ -191,6 +239,7 @@ const english = {
       'request-too-long':
         'Request is too long. Keep it within 30,000 characters.',
       server: 'The service is busy. Your request is safe. Try again soon.',
+      'stale-scope': 'The scope options are out of date. Create them again.',
       'interview-state':
         'The request could not be continued. Please try again.',
       timeout:
@@ -208,13 +257,30 @@ const english = {
       'request-too-long':
         'Original request is too long. Keep it within 30,000 characters.',
       server: 'The service is busy. Your draft and answers are safe.',
+      'stale-scope': 'The scope options are out of date. Create them again.',
       'interview-state':
         'No more questions can be opened from this point. Review your current brief.',
       timeout:
         'The AI service took too long. Your draft and answers are safe. Please try again.',
     },
+    negotiation: {
+      'invalid-request': 'This scope option is no longer valid.',
+      'invalid-response':
+        'The scope options could not be read. Your brief is unchanged.',
+      network: 'Could not reach the server. Your brief is unchanged.',
+      'provider-rate-limit':
+        'The AI service is busy. Wait a moment and try again.',
+      'rate-limit': 'Too many requests. Wait a moment and try again.',
+      'revision-conflict': 'The brief changed. Create new scope options.',
+      'request-too-long': 'The original request is too long.',
+      server: 'Scope options are unavailable right now. Try again soon.',
+      'stale-scope': 'The brief changed. Create new scope options.',
+      'interview-state': 'Finish the current brief update and try again.',
+      timeout: 'The AI service took too long. Try again.',
+    },
     unknownAnalysis: 'Could not check this request. Please try again.',
     unknownClarification: 'Could not update the brief. Your draft is safe.',
+    unknownNegotiation: 'Could not update the scope. Your brief is unchanged.',
   },
   briefFields: {
     groups: ['Project', 'Work', 'Delivery'],
@@ -308,6 +374,7 @@ const hinglish = {
     brief: 'Brief',
     deliverables: 'Kaam ki list',
     questions: 'Questions',
+    scopePlan: 'Scope plan',
     ready: 'Ready',
     unclear: 'Answer chahiye',
     missing: 'Nahi bataya',
@@ -366,6 +433,54 @@ const hinglish = {
     reviewAnswers: 'Answers check karein',
     next: 'Next',
   },
+  negotiation: {
+    title: 'Scope plan karein',
+    description:
+      'Confirmed kaam ko organise karne ke practical options compare karein. Original requirements nahi badlenge.',
+    create: 'Options banayein',
+    creating: 'Options ban rahe hain',
+    tryAgain: 'Phir try karein',
+    findings: 'Yeh check karein',
+    potentialConflict: 'Possible conflict',
+    missingInformation: 'Missing information',
+    noFindings: 'Shared details mein koi clear conflict nahi mila.',
+    noConfirmedWork:
+      'Scope plan karne se pehle kam se kam ek work item confirm karein.',
+    missingBudget: 'Budget abhi open hai.',
+    missingDeadline: 'Deadline abhi open hai.',
+    alternatives: 'Scope options',
+    option: (index: number) => `Option ${index}`,
+    chooseOption: 'Is option ko customise karein',
+    selectedOption: 'Selected option',
+    essential: 'Zaroori',
+    optional: 'Optional',
+    deferred: 'Baad mein',
+    noItems: 'Koi item nahi',
+    tradeoffs: 'Faayde aur compromises',
+    benefit: 'Faayda',
+    compromise: 'Compromise',
+    originalScope: 'Original requested scope',
+    customise: 'Scope customise karein',
+    moveTo: 'Priority',
+    draft: 'Draft',
+    awaiting: 'Client approval ka wait hai',
+    agreedStatus: 'Agreed',
+    statusLabel: 'Proposal status',
+    copyProposal: 'Proposal copy karein',
+    copiedProposal: 'Proposal copy ho gaya',
+    copyFailed: 'Copy nahi hua. Phir try karein.',
+    agree: 'Agreed mark karein',
+    confirmAgreement: 'Agreed scope confirm karein?',
+    confirmAgreementDescription:
+      'Sirf tab confirm karein jab client ne isi scope ko approve kiya ho.',
+    cancel: 'Cancel',
+    confirm: 'Agreement confirm karein',
+    applying: 'Agreement save ho raha hai',
+    approved: 'Approved scope',
+    approvedDescription:
+      'Yeh priority plan approve ho gaya hai. Original client requirements aur evidence nahi badle hain.',
+    refresh: 'Naye options banayein',
+  },
   dialog: {
     title: 'Naya brief shuru karein?',
     description:
@@ -386,6 +501,8 @@ const hinglish = {
       'request-too-long':
         'Request bahut lambi hai. Ise 30,000 characters tak rakhein.',
       server: 'Service busy hai. Aapki request safe hai. Phir try karein.',
+      'stale-scope':
+        'Scope options purane ho gaye hain. Naye options banayein.',
       'interview-state': 'Request continue nahi hui. Phir try karein.',
       timeout:
         'AI service ne zyada time liya. Aapki request safe hai. Phir try karein.',
@@ -402,13 +519,30 @@ const hinglish = {
       'request-too-long':
         'Original request bahut lambi hai. Ise 30,000 characters tak rakhein.',
       server: 'Service busy hai. Aapka draft aur answers safe hain.',
+      'stale-scope':
+        'Scope options purane ho gaye hain. Naye options banayein.',
       'interview-state':
         'Ab aur questions nahi khul sakte. Apna current brief check karein.',
       timeout:
         'AI service ne zyada time liya. Aapka draft aur answers safe hain. Phir try karein.',
     },
+    negotiation: {
+      'invalid-request': 'Yeh scope option ab valid nahi hai.',
+      'invalid-response':
+        'Scope options read nahi hue. Aapka brief nahi badla.',
+      network: 'Server nahi mila. Aapka brief nahi badla.',
+      'provider-rate-limit': 'AI service busy hai. Thodi der baad try karein.',
+      'rate-limit': 'Bahut requests aa gayi hain. Thodi der baad try karein.',
+      'revision-conflict': 'Brief badal gaya hai. Naye scope options banayein.',
+      'request-too-long': 'Original request bahut lambi hai.',
+      server: 'Scope options abhi available nahi hain. Phir try karein.',
+      'stale-scope': 'Brief badal gaya hai. Naye scope options banayein.',
+      'interview-state': 'Current brief update complete karke phir try karein.',
+      timeout: 'AI service ne zyada time liya. Phir try karein.',
+    },
     unknownAnalysis: 'Request check nahi hui. Phir try karein.',
     unknownClarification: 'Brief update nahi hua. Aapka draft safe hai.',
+    unknownNegotiation: 'Scope update nahi hua. Aapka brief nahi badla.',
   },
   briefFields: {
     groups: ['Project', 'Kaam', 'Delivery'],

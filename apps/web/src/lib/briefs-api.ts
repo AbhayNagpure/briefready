@@ -24,6 +24,15 @@ import {
   type InterviewNextResponse,
   type InterviewSnapshot,
 } from '../../../api/src/contracts/http/interview.js';
+import {
+  scopeApprovalRequestSchema,
+  scopeApprovalResponseSchema,
+  scopeNegotiationForAnalysisSchema,
+  scopeNegotiationRequestSchema,
+  type ScopeApprovalRequest,
+  type ScopeApprovalResponse,
+  type ScopeNegotiation,
+} from '../../../api/src/contracts/http/scope-negotiation.js';
 
 export { MAX_CLIENT_ANSWER_LENGTH, MAX_REQUEST_LENGTH, TO_BE_CONFIRMED };
 export type { AnalyzeResponse };
@@ -40,6 +49,7 @@ export type {
   InterviewNextResponse,
   InterviewSnapshot,
 };
+export type { ScopeApprovalRequest, ScopeApprovalResponse, ScopeNegotiation };
 export type Requirement = AnalyzeResponse['requirements'][number];
 export type ProjectBrief = AnalyzeResponse['brief'];
 export type Deliverable = AnalyzeResponse['deliverables'][number];
@@ -55,6 +65,7 @@ export type BriefsApiErrorKind =
   | 'revision-conflict'
   | 'request-too-long'
   | 'server'
+  | 'stale-scope'
   | 'interview-state'
   | 'timeout';
 
@@ -143,6 +154,10 @@ const errorForResponse = (
 
     if (apiError.data.error.code === 'INVALID_INTERVIEW_TRANSITION') {
       return new BriefsApiError('interview-state', apiError.data.error.message);
+    }
+
+    if (apiError.data.error.code === 'SCOPE_PROPOSAL_STALE') {
+      return new BriefsApiError('stale-scope', apiError.data.error.message);
     }
   }
 
@@ -321,6 +336,105 @@ export const advanceInterview = async (
     throw new BriefsApiError(
       'invalid-response',
       'The server returned an unexpected interview response. Your interview is unchanged.',
+    );
+  }
+
+  return result.data;
+};
+
+export const negotiateScope = async (
+  analysis: AnalyzeResponse,
+  signal?: AbortSignal,
+): Promise<ScopeNegotiation> => {
+  const validatedRequest = scopeNegotiationRequestSchema.safeParse({
+    analysis,
+  });
+  if (!validatedRequest.success) {
+    throw new BriefsApiError(
+      'invalid-request',
+      'The scope request is invalid.',
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl}/api/briefs/negotiate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(validatedRequest.data),
+      signal: signal ?? null,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
+
+    throw new BriefsApiError(
+      'network',
+      'BriefReady could not reach the server. Your brief is unchanged.',
+    );
+  }
+
+  const body = await responseBody(response);
+  if (!response.ok) {
+    throw errorForResponse(response, body);
+  }
+
+  const result = scopeNegotiationForAnalysisSchema.safeParse({
+    analysis,
+    negotiation: body,
+  });
+  if (!result.success) {
+    throw new BriefsApiError(
+      'invalid-response',
+      'The server returned invalid scope options. Your brief is unchanged.',
+    );
+  }
+
+  return result.data.negotiation;
+};
+
+export const applyScopeProposal = async (
+  request: ScopeApprovalRequest,
+  signal?: AbortSignal,
+): Promise<ScopeApprovalResponse> => {
+  const validatedRequest = scopeApprovalRequestSchema.safeParse(request);
+  if (!validatedRequest.success) {
+    throw new BriefsApiError(
+      'invalid-request',
+      'The selected scope option is invalid.',
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl}/api/briefs/negotiate/apply`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(validatedRequest.data),
+      signal: signal ?? null,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
+
+    throw new BriefsApiError(
+      'network',
+      'BriefReady could not reach the server. Your brief is unchanged.',
+    );
+  }
+
+  const body = await responseBody(response);
+  if (!response.ok) {
+    throw errorForResponse(response, body, 'clarification');
+  }
+
+  const result = scopeApprovalResponseSchema.safeParse(body);
+  if (!result.success) {
+    throw new BriefsApiError(
+      'invalid-response',
+      'The server returned an invalid scope update. Your brief is unchanged.',
     );
   }
 

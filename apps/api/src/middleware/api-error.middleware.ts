@@ -3,6 +3,7 @@ import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 import type { ApiErrorResponse } from '../contracts/http/errors.js';
 import { GroqIntegrationError } from '../integrations/groq.js';
 import { InterviewTransitionError } from '../modules/briefs/interview.service.js';
+import { StaleScopeProposalError } from '../modules/briefs/scope-negotiation.service.js';
 
 type ValidationDetails = NonNullable<ApiErrorResponse['error']['details']>;
 
@@ -176,6 +177,17 @@ export const apiErrorHandler: ErrorRequestHandler = (
           error.code === 'INTERVIEW_REVISION_CONFLICT'
             ? 'The interview revision no longer matches. Refresh and try again.'
             : 'That action is not allowed for the current interview state.',
+      },
+    });
+    return;
+  }
+
+  if (error instanceof StaleScopeProposalError) {
+    sendError(response, 409, {
+      error: {
+        code: 'SCOPE_PROPOSAL_STALE',
+        message:
+          'The project changed after these scope options were created. Create new options and try again.',
       },
     });
     return;

@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ProjectBrief } from '../../lib/briefs-api';
+import type {
+  AnalyzeResponse,
+  ProjectBrief,
+  ScopeNegotiation,
+} from '../../lib/briefs-api';
 import { TO_BE_CONFIRMED } from '../../lib/briefs-api';
 import {
   createEditableBriefValues,
   formatBriefForCopy,
   formatDeliverablesForCopy,
   formatQuestionsForCopy,
+  formatScopeProposalForCopy,
   type EditableBriefValues,
   type EditableDeliverable,
   type EditableQuestion,
@@ -392,5 +397,143 @@ Preference Questions
     expect(output).toContain('Client ke Questions\n\nZaroori Questions');
     expect(output).toContain('Aap website kab launch karna chahte hain?');
     expect(output).toContain('Ek month mein — Revisions ke liye kam time');
+  });
+});
+
+describe('formatScopeProposalForCopy', () => {
+  const analysis: AnalyzeResponse = {
+    language: 'english',
+    originalRequest: 'Build a store with a catalogue and online payments.',
+    brief: createBrief(),
+    requirements: [
+      {
+        id: 'requirement-1',
+        category: 'scope',
+        label: 'Store',
+        status: 'confirmed',
+        value: 'Build the online store.',
+        evidence: [
+          {
+            source: 'original_request',
+            excerpt: 'Build a store',
+            startIndex: 0,
+            endIndex: 13,
+          },
+        ],
+      },
+      {
+        id: 'requirement-2',
+        category: 'functionality',
+        label: 'Payments',
+        status: 'confirmed',
+        value: 'Accept online payments.',
+        evidence: [
+          {
+            source: 'original_request',
+            excerpt: 'online payments',
+            startIndex: 35,
+            endIndex: 50,
+          },
+        ],
+      },
+    ],
+    deliverables: [
+      {
+        id: 'deliverable-1',
+        name: 'Online store',
+        description: 'Build the online store.',
+        requirementIds: ['requirement-1'],
+      },
+      {
+        id: 'deliverable-2',
+        name: 'Payment setup',
+        description: 'Accept online payments.',
+        requirementIds: ['requirement-2'],
+      },
+    ],
+    clarificationQuestions: [],
+  };
+  const proposal: ScopeNegotiation['proposals'][number] = {
+    id: 'proposal-1',
+    title: 'Focused launch',
+    summary: 'Launch the store first and keep payments optional.',
+    priorities: [
+      { requirementId: 'requirement-1', priority: 'essential' },
+      { requirementId: 'requirement-2', priority: 'deferred' },
+    ],
+    tradeoffs: [
+      {
+        benefit: 'The first release stays focused.',
+        compromise: 'Payments can be added later.',
+      },
+    ],
+  };
+
+  it('creates a client-ready message from customized priorities', () => {
+    const output = formatScopeProposalForCopy(
+      analysis,
+      proposal,
+      [
+        { requirementId: 'requirement-1', priority: 'essential' },
+        { requirementId: 'requirement-2', priority: 'optional' },
+      ],
+      'english',
+    );
+
+    expect(output).toContain('Project Scope Proposal');
+    expect(output).toContain('Original Requested Scope\n- Online store');
+    expect(output).toContain(
+      'Essential\n- Online store\n  Build the online store.',
+    );
+    expect(output).toContain(
+      'Optional\n- Payment setup\n  Accept online payments.',
+    );
+    expect(output).toContain('Deferred\nNone');
+    expect(output).toContain('Status: Awaiting Client Approval');
+    expect(output).not.toContain('requirement-');
+    expect(output).not.toContain('deliverable-');
+  });
+
+  it('uses Hinglish headings without rewriting project details', () => {
+    const output = formatScopeProposalForCopy(
+      analysis,
+      proposal,
+      proposal.priorities,
+      'hinglish',
+    );
+
+    expect(output).toContain(
+      'Zaroori\n- Online store\n  Build the online store.',
+    );
+    expect(output).toContain(
+      'Baad Mein\n- Payment setup\n  Accept online payments.',
+    );
+    expect(output).toContain('Client Approval ka Wait Hai');
+  });
+
+  it('uses manual deliverable edits in the proposed scope', () => {
+    const output = formatScopeProposalForCopy(
+      analysis,
+      proposal,
+      proposal.priorities,
+      'english',
+      [
+        {
+          ...analysis.deliverables[0]!,
+          name: 'Edited launch store',
+          description: 'Use the client-approved store wording.',
+        },
+        {
+          ...analysis.deliverables[1]!,
+        },
+      ],
+    );
+
+    expect(output).toContain(
+      'Essential\n- Edited launch store\n  Use the client-approved store wording.',
+    );
+    expect(output).toContain(
+      'Original Requested Scope\n- Online store\n  Build the online store.',
+    );
   });
 });

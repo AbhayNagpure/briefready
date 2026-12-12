@@ -40,15 +40,21 @@ export function BriefReadyApp() {
     acceptInterview,
     analysis,
     analyze,
+    approveScopeOption,
     answerInterviewQuestion,
     clarificationError,
     error,
     finishInterview,
     interviewSnapshot,
+    isApplyingScope,
     isLoading,
     isClarifying,
+    isNegotiatingScope,
     request,
     resumeInterview,
+    scopeNegotiation,
+    scopeNegotiationError,
+    generateScopeOptions,
     skipInterviewQuestion,
     startInterview,
     startNewBrief,
@@ -87,7 +93,9 @@ export function BriefReadyApp() {
         analysis={analysis}
         clarificationError={clarificationError}
         interviewSnapshot={interviewSnapshot}
+        isApplyingScope={isApplyingScope}
         isClarifying={isClarifying}
+        isNegotiatingScope={isNegotiatingScope}
         language={language}
         onInterviewAccept={acceptInterview}
         onInterviewAnswer={answerInterviewQuestion}
@@ -95,9 +103,13 @@ export function BriefReadyApp() {
         onInterviewResume={resumeInterview}
         onInterviewSkip={skipInterviewQuestion}
         onInterviewStart={startInterview}
+        onApproveScope={approveScopeOption}
+        onGenerateScopeOptions={generateScopeOptions}
         onLanguageChange={changeLanguage}
         onStartNew={handleStartNew}
         onThemeToggle={toggleTheme}
+        scopeNegotiation={scopeNegotiation}
+        scopeNegotiationError={scopeNegotiationError}
         theme={theme}
       />
     );

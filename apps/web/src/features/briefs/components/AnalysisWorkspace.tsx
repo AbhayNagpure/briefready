@@ -3,10 +3,12 @@ import { useState } from 'react';
 import type {
   AnalyzeResponse,
   InterviewSnapshot,
+  ScopeNegotiation,
 } from '../../../lib/briefs-api';
 import type { ContentLanguage } from '../../../lib/language';
 import type { Theme } from '../../../lib/theme';
 import { useEditableAnalysis } from '../useEditableAnalysis';
+import type { ScopePriorityAssignments } from '../output-formatters';
 import { BriefReadyHeader } from './BriefReadyHeader';
 import { DiscardChangesDialog } from './DiscardChangesDialog';
 import { OutputEditor } from './OutputEditor';
@@ -16,7 +18,9 @@ type AnalysisWorkspaceProps = {
   analysis: AnalyzeResponse;
   clarificationError: string | null;
   interviewSnapshot: InterviewSnapshot | null;
+  isApplyingScope: boolean;
   isClarifying: boolean;
+  isNegotiatingScope: boolean;
   language: ContentLanguage;
   onInterviewAccept: () => Promise<boolean>;
   onInterviewAnswer: (answer: string) => Promise<boolean>;
@@ -24,9 +28,16 @@ type AnalysisWorkspaceProps = {
   onInterviewResume: () => Promise<boolean>;
   onInterviewSkip: () => Promise<boolean>;
   onInterviewStart: () => Promise<boolean>;
+  onApproveScope: (
+    proposalId: string,
+    priorities: ScopePriorityAssignments,
+  ) => Promise<boolean>;
+  onGenerateScopeOptions: () => Promise<boolean>;
   onLanguageChange: (language: ContentLanguage) => void;
   onStartNew: () => void;
   onThemeToggle: () => void;
+  scopeNegotiation: ScopeNegotiation | null;
+  scopeNegotiationError: string | null;
   theme: Theme;
 };
 
@@ -34,7 +45,9 @@ export function AnalysisWorkspace({
   analysis,
   clarificationError,
   interviewSnapshot,
+  isApplyingScope,
   isClarifying,
+  isNegotiatingScope,
   language,
   onInterviewAccept,
   onInterviewAnswer,
@@ -42,9 +55,13 @@ export function AnalysisWorkspace({
   onInterviewResume,
   onInterviewSkip,
   onInterviewStart,
+  onApproveScope,
+  onGenerateScopeOptions,
   onLanguageChange,
   onStartNew,
   onThemeToggle,
+  scopeNegotiation,
+  scopeNegotiationError,
   theme,
 }: AnalysisWorkspaceProps) {
   const [isDiscardDialogOpen, setIsDiscardDialogOpen] = useState(false);
@@ -80,14 +97,20 @@ export function AnalysisWorkspace({
           clarificationError={clarificationError}
           editor={editor}
           interviewSnapshot={interviewSnapshot}
+          isApplyingScope={isApplyingScope}
           isClarifying={isClarifying}
+          isNegotiatingScope={isNegotiatingScope}
           language={language}
+          onApproveScope={onApproveScope}
+          onGenerateScopeOptions={onGenerateScopeOptions}
           onInterviewAccept={onInterviewAccept}
           onInterviewAnswer={onInterviewAnswer}
           onInterviewFinish={onInterviewFinish}
           onInterviewResume={onInterviewResume}
           onInterviewSkip={onInterviewSkip}
           onInterviewStart={onInterviewStart}
+          scopeNegotiation={scopeNegotiation}
+          scopeNegotiationError={scopeNegotiationError}
         />
         <RequirementsPanel
           contentLanguage={analysis.language}

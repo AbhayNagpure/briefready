@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  approvedScopeOverlaySchema,
   clarificationQuestionSchema,
   deliverableSchema,
   projectBriefSchema,
@@ -35,6 +36,7 @@ export const analyzeResponseSchema = z
     requirements: z.array(requirementSchema),
     deliverables: z.array(deliverableSchema),
     clarificationQuestions: z.array(clarificationQuestionSchema),
+    scopeOverlay: approvedScopeOverlaySchema.optional(),
   })
   .strict()
   .superRefine((response, context) => {
@@ -116,6 +118,46 @@ export const analyzeResponseSchema = z
         }
       });
     });
+
+    if (response.scopeOverlay !== undefined) {
+      const negotiableRequirementIds = new Set(
+        response.deliverables.flatMap(({ requirementIds }) => requirementIds),
+      );
+      const assignedRequirementIds = new Set(
+        response.scopeOverlay.priorities.map(
+          ({ requirementId }) => requirementId,
+        ),
+      );
+
+      response.scopeOverlay.priorities.forEach(
+        ({ requirementId }, assignmentIndex) => {
+          if (!negotiableRequirementIds.has(requirementId)) {
+            context.addIssue({
+              code: 'custom',
+              message:
+                'Scope priorities must reference deliverable-backed confirmed requirements',
+              path: [
+                'scopeOverlay',
+                'priorities',
+                assignmentIndex,
+                'requirementId',
+              ],
+            });
+          }
+        },
+      );
+
+      for (const requirementId of negotiableRequirementIds) {
+        if (!assignedRequirementIds.has(requirementId)) {
+          context.addIssue({
+            code: 'custom',
+            message:
+              'Scope priorities must cover every deliverable-backed requirement',
+            path: ['scopeOverlay', 'priorities'],
+          });
+        }
+      }
+    }
   });
 
 export type AnalyzeRequest = z.infer<typeof analyzeRequestSchema>;

@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   advanceInterview,
   analyzeBrief,
+  applyScopeProposal,
   BriefsApiError,
   clarifyBrief,
   MAX_REQUEST_LENGTH,
+  negotiateScope,
   type AnalyzeResponse,
   type InterviewNextRequest,
   type InterviewNextResponse,
@@ -62,6 +64,68 @@ const jsonResponse = (body: unknown, status = 200) =>
     status,
     headers: { 'content-type': 'application/json' },
   });
+
+const scopeAnalysis: AnalyzeResponse = {
+  ...validResponse,
+  brief: {
+    ...validResponse.brief,
+    scope: { status: 'confirmed', value: 'Build a portfolio site.' },
+  },
+  requirements: [
+    {
+      id: 'requirement-1',
+      category: 'scope',
+      label: 'Project scope',
+      status: 'confirmed',
+      value: 'Build a portfolio site.',
+      evidence: [
+        {
+          source: 'original_request',
+          excerpt: 'Build a portfolio site.',
+          startIndex: 2,
+          endIndex: 25,
+        },
+      ],
+    },
+  ],
+  deliverables: [
+    {
+      id: 'deliverable-1',
+      name: 'Portfolio site',
+      description: 'Build a portfolio site.',
+      requirementIds: ['requirement-1'],
+    },
+  ],
+  clarificationQuestions: [],
+};
+
+const scopeNegotiation = {
+  analysisFingerprint: '0'.repeat(64),
+  findings: [
+    {
+      id: 'missing-budget',
+      type: 'missing_information' as const,
+      field: 'budget' as const,
+      status: 'missing' as const,
+    },
+  ],
+  proposals: [
+    {
+      id: 'proposal-1',
+      title: 'Core launch',
+      summary: 'Keep the confirmed work essential.',
+      priorities: [
+        { requirementId: 'requirement-1', priority: 'essential' as const },
+      ],
+      tradeoffs: [
+        {
+          benefit: 'Keeps the scope focused.',
+          compromise: 'Other ideas remain open.',
+        },
+      ],
+    },
+  ],
+};
 
 describe('analyzeBrief', () => {
   afterEach(() => {
@@ -442,5 +506,105 @@ describe('advanceInterview', () => {
     );
 
     await expect(advanceInterview(request)).rejects.toMatchObject({ kind });
+  });
+});
+
+describe('scope negotiation API', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('generates validated scope options from the current analysis', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse(scopeNegotiation));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(negotiateScope(scopeAnalysis)).resolves.toEqual(
+      scopeNegotiation,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
+      analysis: scopeAnalysis,
+    });
+  });
+
+  it('applies an explicitly selected proposal', async () => {
+    const approvedAnalysis: AnalyzeResponse = {
+      ...scopeAnalysis,
+      brief: {
+        ...scopeAnalysis.brief,
+        scope: {
+          status: 'confirmed',
+          value: 'Essential:\n- Build a portfolio site.',
+        },
+      },
+      scopeOverlay: {
+        proposalId: 'proposal-1',
+        proposalTitle: 'Core launch',
+        analysisFingerprint: '1'.repeat(64),
+        priorities: scopeNegotiation.proposals[0]?.priorities ?? [],
+      },
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse({ analysis: approvedAnalysis }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      applyScopeProposal({
+        analysis: scopeAnalysis,
+        negotiation: scopeNegotiation,
+        action: { type: 'approve', proposalId: 'proposal-1' },
+      }),
+    ).resolves.toEqual({ analysis: approvedAnalysis });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps stale proposals to a distinct recoverable error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(
+        jsonResponse(
+          {
+            error: {
+              code: 'SCOPE_PROPOSAL_STALE',
+              message: 'Create new options and try again.',
+            },
+          },
+          409,
+        ),
+      ),
+    );
+
+    await expect(
+      applyScopeProposal({
+        analysis: scopeAnalysis,
+        negotiation: scopeNegotiation,
+        action: { type: 'approve', proposalId: 'proposal-1' },
+      }),
+    ).rejects.toMatchObject({
+      kind: 'stale-scope',
+      message: 'Create new options and try again.',
+    } satisfies Partial<BriefsApiError>);
+  });
+
+  it('can retry generation with the same analysis after a network failure', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(jsonResponse(scopeNegotiation));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(negotiateScope(scopeAnalysis)).rejects.toMatchObject({
+      kind: 'network',
+    });
+    await expect(negotiateScope(scopeAnalysis)).resolves.toEqual(
+      scopeNegotiation,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(
+      fetchMock.mock.calls[1]?.[1]?.body,
+    );
   });
 });

@@ -1,7 +1,9 @@
 import type {
+  AnalyzeResponse,
   ClarificationQuestion,
   Deliverable,
   ProjectBrief,
+  ScopeNegotiation,
 } from '../../lib/briefs-api';
 import { TO_BE_CONFIRMED } from '../../lib/briefs-api';
 import { uiCopy, type ContentLanguage } from '../../lib/language';
@@ -41,6 +43,9 @@ export const briefFieldDefinitions: ReadonlyArray<BriefFieldDefinition> =
 export type EditableBriefValues = Record<BriefFieldKey, string>;
 export type EditableDeliverable = Deliverable & { completed: boolean };
 export type EditableQuestion = ClarificationQuestion;
+
+type ScopeProposal = ScopeNegotiation['proposals'][number];
+export type ScopePriorityAssignments = ScopeProposal['priorities'];
 
 type BriefDocumentSection = {
   fields: readonly BriefFieldKey[];
@@ -175,6 +180,38 @@ type ParsedBriefValue = {
   unresolved: string;
   needsDecision: boolean;
 };
+
+const negotiationDocumentCopy = {
+  english: {
+    title: 'Project Scope Proposal',
+    original: 'Original Requested Scope',
+    proposed: 'Proposed Scope',
+    essential: 'Essential',
+    optional: 'Optional',
+    deferred: 'Deferred',
+    tradeoffs: 'Trade-offs',
+    benefit: 'Benefit',
+    compromise: 'Compromise',
+    none: 'None',
+    status: 'Status: Awaiting Client Approval',
+    closing: 'Please review this scope and confirm if we should proceed.',
+  },
+  hinglish: {
+    title: 'Project Scope Proposal',
+    original: 'Original Requested Scope',
+    proposed: 'Proposed Scope',
+    essential: 'Zaroori',
+    optional: 'Optional',
+    deferred: 'Baad Mein',
+    tradeoffs: 'Faayde aur Compromises',
+    benefit: 'Faayda',
+    compromise: 'Compromise',
+    none: 'Koi item nahi',
+    status: 'Status: Client Approval ka Wait Hai',
+    closing:
+      'Please scope check karke confirm karein ki hum proceed kar sakte hain.',
+  },
+} as const;
 
 const parseBriefValue = (
   field: ProjectBrief[BriefFieldKey],
@@ -510,4 +547,64 @@ export const formatQuestionsForCopy = (
   return groups.length === 0
     ? `${copy.questionsTitle}\n\n${copy.noQuestions}`
     : [copy.questionsTitle, ...groups].join('\n\n');
+};
+
+export const formatScopeProposalForCopy = (
+  analysis: AnalyzeResponse,
+  proposal: ScopeProposal,
+  priorities: ScopePriorityAssignments,
+  language: ContentLanguage = 'english',
+  deliverables: readonly Pick<
+    EditableDeliverable,
+    'description' | 'name' | 'requirementIds'
+  >[] = analysis.deliverables,
+): string => {
+  const copy = negotiationDocumentCopy[language];
+  const prioritiesByRequirementId = new Map(
+    priorities.map(({ priority, requirementId }) => [requirementId, priority]),
+  );
+  const originalScope = analysis.deliverables.map((deliverable) => {
+    const name = cleanText(deliverable.name);
+    const description = cleanText(deliverable.description);
+    return normalizeForComparison(name) === normalizeForComparison(description)
+      ? `- ${name}`
+      : `- ${name}\n${indentText(description)}`;
+  });
+  const proposedScope = (['essential', 'optional', 'deferred'] as const).map(
+    (priority) => {
+      const values = deliverables.flatMap((deliverable) => {
+        const deliverablePriority = deliverable.requirementIds
+          .map((requirementId) => prioritiesByRequirementId.get(requirementId))
+          .find((value) => value !== undefined);
+
+        if (deliverablePriority !== priority) {
+          return [];
+        }
+
+        const name = cleanText(deliverable.name);
+        const description = cleanText(deliverable.description);
+        return [
+          normalizeForComparison(name) === normalizeForComparison(description)
+            ? `- ${name}`
+            : `- ${name}\n${indentText(description)}`,
+        ];
+      });
+
+      return `${copy[priority]}\n${values.length === 0 ? copy.none : values.join('\n')}`;
+    },
+  );
+  const tradeoffs = proposal.tradeoffs.map(
+    ({ benefit, compromise }, index) =>
+      `${index + 1}. ${copy.benefit}: ${cleanText(benefit)}\n   ${copy.compromise}: ${cleanText(compromise)}`,
+  );
+
+  return [
+    copy.title,
+    `${cleanText(proposal.title)}\n${cleanText(proposal.summary)}`,
+    `${copy.original}\n${originalScope.join('\n')}`,
+    `${copy.proposed}\n\n${proposedScope.join('\n\n')}`,
+    `${copy.tradeoffs}\n${tradeoffs.join('\n\n')}`,
+    copy.status,
+    copy.closing,
+  ].join('\n\n');
 };

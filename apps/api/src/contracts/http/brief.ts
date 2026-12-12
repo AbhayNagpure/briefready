@@ -88,6 +88,46 @@ export const deliverableSchema = z
 
 export const clarificationPrioritySchema = z.enum(['high', 'medium', 'low']);
 
+export const scopePrioritySchema = z.enum([
+  'essential',
+  'optional',
+  'deferred',
+]);
+
+export const scopePriorityAssignmentSchema = z
+  .object({
+    requirementId: identifierSchema,
+    priority: scopePrioritySchema,
+  })
+  .strict();
+
+export const scopeAnalysisFingerprintSchema = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/u);
+
+export const approvedScopeOverlaySchema = z
+  .object({
+    proposalId: identifierSchema,
+    proposalTitle: nonWhitespaceStringSchema,
+    analysisFingerprint: scopeAnalysisFingerprintSchema,
+    priorities: z.array(scopePriorityAssignmentSchema),
+  })
+  .strict()
+  .superRefine((overlay, context) => {
+    const requirementIds = new Set<string>();
+
+    overlay.priorities.forEach(({ requirementId }, index) => {
+      if (requirementIds.has(requirementId)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Scope priority requirement IDs must be unique',
+          path: ['priorities', index, 'requirementId'],
+        });
+      }
+      requirementIds.add(requirementId);
+    });
+  });
+
 export const clarificationAnswerOptionSchema = z
   .object({
     label: nonWhitespaceStringSchema,
@@ -110,6 +150,11 @@ export type BriefField = z.infer<typeof briefFieldSchema>;
 export type ProjectBrief = z.infer<typeof projectBriefSchema>;
 export type Deliverable = z.infer<typeof deliverableSchema>;
 export type ClarificationPriority = z.infer<typeof clarificationPrioritySchema>;
+export type ScopePriority = z.infer<typeof scopePrioritySchema>;
+export type ScopePriorityAssignment = z.infer<
+  typeof scopePriorityAssignmentSchema
+>;
+export type ApprovedScopeOverlay = z.infer<typeof approvedScopeOverlaySchema>;
 export type ClarificationAnswerOption = z.infer<
   typeof clarificationAnswerOptionSchema
 >;
