@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-import { nonWhitespaceStringSchema } from '../../contracts/http/common.js';
+import {
+  identifierSchema,
+  nonWhitespaceStringSchema,
+} from '../../contracts/http/common.js';
 import {
   clarificationAnswerOptionSchema,
   clarificationPrioritySchema,
@@ -11,7 +14,7 @@ import {
 } from '../../contracts/http/requirements.js';
 
 const sourceQuotationSchema = nonWhitespaceStringSchema.describe(
-  'An exact, verbatim quotation from the original client request.',
+  'An exact, verbatim quotation from its stated evidence source.',
 );
 
 export const suggestedClarificationQuestionSchema = z
@@ -120,6 +123,94 @@ export const rawRequirementExtractionResponseSchema = z
   })
   .strict();
 
+export const adaptiveEvidenceReferenceSchema = z
+  .object({
+    source: z.enum(['original_request', 'client_answer']),
+    clientAnswerId: z.union([identifierSchema, z.null()]),
+    quotation: sourceQuotationSchema,
+  })
+  .strict()
+  .superRefine((reference, context) => {
+    const hasAnswerId = reference.clientAnswerId !== null;
+    if (
+      (reference.source === 'client_answer' && !hasAnswerId) ||
+      (reference.source === 'original_request' && hasAnswerId)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'The evidence source and client answer ID must agree',
+        path: ['clientAnswerId'],
+      });
+    }
+  });
+
+export const adaptiveRequirementOperationSchema = z.enum([
+  'resolve',
+  'correct',
+  'conflict',
+  'discover',
+]);
+
+const adaptiveExtractedRequirementSchema = z
+  .object({
+    ...rawRequirementShape,
+    kind: rawRequirementKindSchema,
+    basis: rawRequirementBasisSchema,
+    status: requirementStatusSchema,
+    operation: adaptiveRequirementOperationSchema,
+    targetRequirementId: z.union([identifierSchema, z.null()]),
+    evidenceReferences: z.array(adaptiveEvidenceReferenceSchema),
+    suggestedClarificationQuestion: z.union([
+      suggestedClarificationQuestionSchema,
+      z.null(),
+    ]),
+  })
+  .strict()
+  .superRefine((requirement, context) => {
+    const rawRequirement = {
+      category: requirement.category,
+      kind: requirement.kind,
+      basis: requirement.basis,
+      statement: requirement.statement,
+      status: requirement.status,
+      sourceQuotations: requirement.evidenceReferences.map(
+        ({ quotation }) => quotation,
+      ),
+      suggestedClarificationQuestion:
+        requirement.suggestedClarificationQuestion,
+    };
+
+    const rawResult = rawExtractedRequirementSchema.safeParse(rawRequirement);
+    if (!rawResult.success) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Adaptive requirement fields do not form a valid requirement',
+      });
+    }
+
+    const targetsExistingRequirement =
+      requirement.operation !== 'discover' &&
+      requirement.targetRequirementId !== null;
+    if (
+      (requirement.operation === 'discover' &&
+        requirement.targetRequirementId !== null) ||
+      (requirement.operation !== 'discover' && !targetsExistingRequirement)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message:
+          'Existing requirement changes need a target; discoveries must not have one',
+        path: ['targetRequirementId'],
+      });
+    }
+  });
+
+export const adaptiveRequirementExtractionResponseSchema = z
+  .object({
+    requirements: z.array(adaptiveExtractedRequirementSchema).max(25),
+  })
+  .strict();
+
 // Groq cannot compile the runtime union because both category and status are
 // enum-valued discriminator candidates. This provider shape keeps every field
 // strict while the runtime schema above enforces the status-dependent rules.
@@ -172,11 +263,27 @@ removeSchemaDescriptions(generatedJsonSchema);
 
 export const rawRequirementExtractionJsonSchema = generatedJsonSchema;
 
+const generatedAdaptiveJsonSchema = z.toJSONSchema(
+  adaptiveRequirementExtractionResponseSchema,
+  { target: 'draft-7' },
+);
+delete generatedAdaptiveJsonSchema.$schema;
+removeSchemaDescriptions(generatedAdaptiveJsonSchema);
+
+export const adaptiveRequirementExtractionJsonSchema =
+  generatedAdaptiveJsonSchema;
+
 export type RawExtractedRequirement = z.infer<
   typeof rawExtractedRequirementSchema
 >;
 export type RawRequirementExtractionResponse = z.infer<
   typeof rawRequirementExtractionResponseSchema
+>;
+export type AdaptiveEvidenceReference = z.infer<
+  typeof adaptiveEvidenceReferenceSchema
+>;
+export type AdaptiveExtractedRequirement = z.infer<
+  typeof adaptiveExtractedRequirementSchema
 >;
 export type SuggestedClarificationQuestion = z.infer<
   typeof suggestedClarificationQuestionSchema

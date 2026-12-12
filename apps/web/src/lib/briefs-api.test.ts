@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  advanceInterview,
   analyzeBrief,
   BriefsApiError,
   clarifyBrief,
   MAX_REQUEST_LENGTH,
   type AnalyzeResponse,
+  type InterviewNextRequest,
+  type InterviewNextResponse,
 } from './briefs-api';
 
 const missingBriefField = {
@@ -327,5 +330,117 @@ describe('clarifyBrief', () => {
       message:
         'The clarification service is temporarily unavailable. Your draft and answers are unchanged.',
     } satisfies Partial<BriefsApiError>);
+  });
+});
+
+describe('advanceInterview', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const existingAnswer = {
+    id: 'client-answer-1',
+    questionId: 'question-earlier',
+    question: 'Who will use it?',
+    status: 'answered' as const,
+    answer: 'Small businesses.',
+  };
+  const request = {
+    previousAnalysis: validResponse,
+    snapshot: null,
+    expectedRevision: 0,
+    action: { type: 'start', answerHistory: [existingAnswer] },
+  } satisfies InterviewNextRequest;
+  const response = {
+    analysis: validResponse,
+    snapshot: {
+      phase: 'asking',
+      revision: 1,
+      activeRequirementId: 'requirement-1',
+      activeQuestionId: 'question-1',
+      askedDecisions: [{ requirementId: 'requirement-1', askedAtRevision: 1 }],
+      skippedDecisions: [],
+      answerHistory: [existingAnswer],
+    },
+  } satisfies InterviewNextResponse;
+
+  it('validates a successful transition and preserves existing answer history', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse(response));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(advanceInterview(request)).resolves.toEqual(response);
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual(
+      request,
+    );
+    expect(response.snapshot.answerHistory).toEqual([existingAnswer]);
+  });
+
+  it('rejects an invalid transition before sending it', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      advanceInterview({
+        ...request,
+        action: {
+          type: 'answer',
+          requirementId: 'requirement-1',
+          response: {
+            questionId: 'question-1',
+            question: 'What is in scope?',
+            status: 'answered',
+            answer: 'Five pages.',
+          },
+        },
+      }),
+    ).rejects.toMatchObject({ kind: 'invalid-request' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('can retry the unchanged request after a network failure', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(jsonResponse(response));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(advanceInterview(request)).rejects.toMatchObject({
+      kind: 'network',
+    });
+    await expect(advanceInterview(request)).resolves.toEqual(response);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual(
+      JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string),
+    );
+  });
+
+  it.each([
+    {
+      status: 409,
+      code: 'INTERVIEW_REVISION_CONFLICT',
+      kind: 'revision-conflict',
+    },
+    {
+      status: 422,
+      code: 'INTERVIEW_ANSWER_NOT_APPLIED',
+      kind: 'interview-state',
+    },
+    { status: 429, code: 'RATE_LIMITED', kind: 'rate-limit' },
+  ])('maps $code responses to $kind', async ({ status, code, kind }) => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          jsonResponse(
+            { error: { code, message: 'Safe retry guidance.' } },
+            status,
+          ),
+        ),
+    );
+
+    await expect(advanceInterview(request)).rejects.toMatchObject({ kind });
   });
 });

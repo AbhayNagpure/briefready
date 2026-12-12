@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { requirementCategorySchema } from '../../contracts/http/requirements.js';
 import {
+  buildAdaptiveRequirementClarificationSystemPrompt,
   buildRequirementClarificationSystemPrompt,
   requirementExtractionSystemPrompt,
 } from './requirement-extraction.prompt.js';
 import {
+  adaptiveRequirementExtractionJsonSchema,
+  adaptiveRequirementExtractionResponseSchema,
   rawRequirementExtractionJsonSchema,
   rawRequirementExtractionResponseSchema,
 } from './requirement-extraction-response.schema.js';
@@ -164,6 +167,85 @@ describe('requirementExtractionSystemPrompt', () => {
     expect(prompt.trim()).toMatch(
       /Source quotations are still copied exactly\.$/,
     );
+  });
+
+  it('keeps adaptive context separate from evidence', () => {
+    const prompt = buildAdaptiveRequirementClarificationSystemPrompt('english');
+
+    expect(prompt).toContain('background only, not evidence');
+    expect(prompt).toContain('targetRequirementId');
+    expect(prompt).toContain('Do not repeat answered or skipped questions');
+  });
+});
+
+describe('adaptiveRequirementExtractionResponseSchema', () => {
+  const adaptiveRequirement = {
+    category: 'functionality',
+    kind: 'requirement',
+    basis: 'explicit_requirement',
+    statement: 'Customers can book by email.',
+    status: 'confirmed',
+    operation: 'resolve',
+    targetRequirementId: 'requirement-booking',
+    evidenceReferences: [
+      {
+        source: 'client_answer',
+        clientAnswerId: 'client-answer-1',
+        quotation: 'Customers can book by email.',
+      },
+    ],
+    suggestedClarificationQuestion: null,
+  } as const;
+
+  it('accepts explicit requirement and evidence references', () => {
+    expect(
+      adaptiveRequirementExtractionResponseSchema.parse({
+        requirements: [adaptiveRequirement],
+      }),
+    ).toEqual({ requirements: [adaptiveRequirement] });
+  });
+
+  it('rejects discoveries with existing IDs and mismatched evidence sources', () => {
+    expect(
+      adaptiveRequirementExtractionResponseSchema.safeParse({
+        requirements: [
+          {
+            ...adaptiveRequirement,
+            operation: 'discover',
+          },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      adaptiveRequirementExtractionResponseSchema.safeParse({
+        requirements: [
+          {
+            ...adaptiveRequirement,
+            evidenceReferences: [
+              {
+                source: 'original_request',
+                clientAnswerId: 'client-answer-1',
+                quotation: 'Customers can book by email.',
+              },
+            ],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('exports a strict provider-compatible JSON Schema', () => {
+    const serialized = JSON.stringify(adaptiveRequirementExtractionJsonSchema);
+
+    expect(adaptiveRequirementExtractionJsonSchema).toMatchObject({
+      type: 'object',
+      required: ['requirements'],
+      additionalProperties: false,
+    });
+    expect(serialized).not.toContain('"oneOf"');
+    expect(serialized).not.toContain('"const"');
+    expect(serialized).toContain('targetRequirementId');
+    expect(serialized).toContain('evidenceReferences');
   });
 });
 

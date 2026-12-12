@@ -1,4 +1,5 @@
 import {
+  clarifyRequestSchema,
   clarifyResponseSchema,
   type ClarifyRequest,
   type ClarifyResponse,
@@ -15,11 +16,26 @@ import {
 } from '../../contracts/http/requirements.js';
 import { buildStructuredBrief } from './brief-builder.service.js';
 import {
+  hasRelevantSemanticOverlap,
   requirementCategoryLabelsFor,
   validateRequirementEvidence,
   type EvidenceValidationResult,
 } from './evidence-validation.service.js';
-import { extractRequirements } from './requirement-extraction.service.js';
+import { GroqIntegrationError } from '../../integrations/groq.js';
+import {
+  extractRequirements,
+  type AdaptiveExtractionContext,
+} from './requirement-extraction.service.js';
+import type {
+  AdaptiveExtractedRequirement,
+  RawExtractedRequirement,
+} from './requirement-extraction-response.schema.js';
+import { rawExtractedRequirementSchema } from './requirement-extraction-response.schema.js';
+import { recordAdaptiveDiagnostic } from './adaptive-interview.diagnostics.js';
+
+export type ClarificationOptions = {
+  adaptiveContext?: AdaptiveExtractionContext;
+};
 
 const evidenceIsValid = (
   evidence: Evidence,
@@ -316,9 +332,283 @@ const combineRequirements = (
   };
 };
 
+const toRawRequirement = (
+  requirement: AdaptiveExtractedRequirement,
+): RawExtractedRequirement =>
+  rawExtractedRequirementSchema.parse({
+    category: requirement.category,
+    kind: requirement.kind,
+    basis: requirement.basis,
+    statement: requirement.statement,
+    status: requirement.status,
+    sourceQuotations: requirement.evidenceReferences.map(
+      ({ quotation }) => quotation,
+    ),
+    suggestedClarificationQuestion: requirement.suggestedClarificationQuestion,
+  });
+
+const evidenceUsesSameSource = (
+  candidate: Requirement,
+  existing: Requirement,
+): boolean =>
+  candidate.status !== 'missing' &&
+  existing.status !== 'missing' &&
+  candidate.evidence.some((candidateEvidence) =>
+    existing.evidence.some((existingEvidence) => {
+      const excerptsOverlap =
+        candidateEvidence.excerpt.includes(existingEvidence.excerpt) ||
+        existingEvidence.excerpt.includes(candidateEvidence.excerpt);
+      if (
+        !excerptsOverlap ||
+        candidateEvidence.source !== existingEvidence.source
+      ) {
+        return false;
+      }
+
+      return candidateEvidence.source === 'original_request'
+        ? true
+        : existingEvidence.source === 'client_answer' &&
+            candidateEvidence.clientAnswerId ===
+              existingEvidence.clientAnswerId;
+    }),
+  );
+
+type AdaptiveCombination = EvidenceValidationResult & {
+  resultIdByExtractedId: ReadonlyMap<string, string>;
+  appliedTargetIds: ReadonlySet<string>;
+  rejectedOperationReasons: readonly string[];
+};
+
+const answerRelatesToRequirement = (
+  answer: string,
+  requirement: Requirement,
+): boolean =>
+  requirement.status !== 'missing' &&
+  [
+    requirement.value,
+    ...requirement.evidence.map(({ excerpt }) => excerpt),
+  ].some((reference) => hasRelevantSemanticOverlap(answer, reference));
+
+const combineAdaptiveRequirements = (
+  previous: readonly Requirement[],
+  newlyValidated: EvidenceValidationResult,
+  extracted: readonly AdaptiveExtractedRequirement[],
+  currentAnswers: readonly ClientAnswerRecord[],
+  previousQuestionByRequirementId: ReadonlyMap<string, string>,
+): AdaptiveCombination => {
+  const result = [...previous];
+  const usedIds = new Set(result.map(({ id }) => id));
+  const currentAnswerById = new Map(
+    currentAnswers.map(({ id, answer }) => [id, answer]),
+  );
+  const exclusionIds = new Set(newlyValidated.exclusionRequirementIds);
+  const resultIdByExtractedId = new Map<string, string>();
+  const appliedTargetIds = new Set<string>();
+  const rejectedOperationReasons: string[] = [];
+  const finalExclusionIds = new Set<string>();
+  const missingDecisionIdsByKey = new Map<string, string>(
+    result.flatMap((requirement) => {
+      const question = previousQuestionByRequirementId.get(requirement.id);
+      return requirement.status === 'missing' && question !== undefined
+        ? [
+            [
+              `${requirement.category}:${normalizedText(question)}`,
+              requirement.id,
+            ] as const,
+          ]
+        : [];
+    }),
+  );
+
+  extracted.forEach((instruction, index) => {
+    const rejectOperation = (reason: string): void => {
+      rejectedOperationReasons.push(
+        `${index}:${instruction.operation}:${reason}`,
+      );
+    };
+    const candidate = newlyValidated.requirements[index];
+    if (candidate === undefined) {
+      rejectOperation('validated_candidate_missing');
+      return;
+    }
+
+    if (instruction.operation === 'discover') {
+      if (
+        instruction.status !== 'missing' &&
+        (candidate.status === 'missing' || !hasClientAnswerEvidence(candidate))
+      ) {
+        rejectOperation('discovery_lacks_valid_answer_evidence');
+        return;
+      }
+      const suggestion = newlyValidated.clarificationSuggestions?.get(
+        candidate.id,
+      );
+      const missingDecisionKey =
+        candidate.status === 'missing' && suggestion !== undefined
+          ? `${candidate.category}:${normalizedText(suggestion.question)}`
+          : undefined;
+      const duplicateMissingId =
+        missingDecisionKey === undefined
+          ? undefined
+          : missingDecisionIdsByKey.get(missingDecisionKey);
+      const duplicate =
+        duplicateMissingId !== undefined
+          ? result.find(({ id }) => id === duplicateMissingId)
+          : candidate.status === 'missing'
+            ? undefined
+            : result.find((existing) => sameRequirement(existing, candidate));
+
+      if (duplicate !== undefined) {
+        resultIdByExtractedId.set(candidate.id, duplicate.id);
+        return;
+      }
+
+      const id = nextSequentialId(usedIds, 'requirement');
+      result.push(withId(candidate, id));
+      resultIdByExtractedId.set(candidate.id, id);
+      if (missingDecisionKey !== undefined) {
+        missingDecisionIdsByKey.set(missingDecisionKey, id);
+      }
+      if (exclusionIds.has(candidate.id)) {
+        finalExclusionIds.add(id);
+      }
+      return;
+    }
+
+    const targetId = instruction.targetRequirementId;
+    const targetIndex = result.findIndex(({ id }) => id === targetId);
+    const target = result[targetIndex];
+    if (target === undefined) {
+      rejectOperation('target_requirement_missing');
+      return;
+    }
+    if (!hasClientAnswerEvidence(candidate)) {
+      rejectOperation('candidate_lacks_valid_answer_evidence');
+      return;
+    }
+
+    const currentAnswerTexts =
+      candidate.status === 'missing'
+        ? []
+        : candidate.evidence.flatMap((evidence) =>
+            evidence.source === 'client_answer'
+              ? [currentAnswerById.get(evidence.clientAnswerId)]
+              : [],
+          );
+    if (!currentAnswerTexts.some((answer) => answer !== undefined)) {
+      rejectOperation('current_answer_evidence_unavailable');
+      return;
+    }
+    const answerReferencesTarget = currentAnswerTexts.some(
+      (answer) =>
+        answer !== undefined && answerRelatesToRequirement(answer, target),
+    );
+    const categoriesMatch = candidate.category === target.category;
+    const isSupportedConflict =
+      instruction.operation === 'conflict' &&
+      categoriesMatch &&
+      candidate.status === 'unclear' &&
+      answerReferencesTarget &&
+      evidenceUsesSameSource(candidate, target);
+    const canReplace =
+      (instruction.operation === 'resolve' &&
+        categoriesMatch &&
+        target.status !== 'confirmed') ||
+      (instruction.operation === 'correct' &&
+        categoriesMatch &&
+        answerReferencesTarget) ||
+      isSupportedConflict;
+    if (!canReplace) {
+      const reason = !categoriesMatch
+        ? 'target_category_mismatch'
+        : !answerReferencesTarget
+          ? 'answer_not_related_to_target'
+          : instruction.operation === 'conflict' &&
+              candidate.status !== 'unclear'
+            ? 'conflict_candidate_not_unclear'
+            : instruction.operation === 'conflict' &&
+                !evidenceUsesSameSource(candidate, target)
+              ? 'conflict_evidence_source_mismatch'
+              : 'operation_not_authorized';
+      rejectOperation(reason);
+      return;
+    }
+
+    result[targetIndex] = withId(candidate, target.id);
+    resultIdByExtractedId.set(candidate.id, target.id);
+    appliedTargetIds.add(target.id);
+    if (exclusionIds.has(candidate.id)) {
+      finalExclusionIds.add(target.id);
+    }
+  });
+
+  return {
+    originalRequest: newlyValidated.originalRequest,
+    requirements: result,
+    exclusionRequirementIds: [...finalExclusionIds],
+    resultIdByExtractedId,
+    appliedTargetIds,
+    rejectedOperationReasons,
+  };
+};
+
+const assertEffectiveAdaptiveResult = (
+  activeRequirementId: string,
+  activeQuestion: string,
+  previousRequirements: readonly Requirement[],
+  combined: AdaptiveCombination,
+  newlyValidated: EvidenceValidationResult,
+): void => {
+  const previous = previousRequirements.find(
+    ({ id }) => id === activeRequirementId,
+  );
+  const updated = combined.requirements.find(
+    ({ id }) => id === activeRequirementId,
+  );
+  const extractedRequirement = newlyValidated.requirements.find(
+    ({ id }) => combined.resultIdByExtractedId.get(id) === activeRequirementId,
+  );
+  const followUp =
+    extractedRequirement === undefined
+      ? undefined
+      : newlyValidated.clarificationSuggestions?.get(extractedRequirement.id);
+  const decisionChanged =
+    previous !== undefined &&
+    updated !== undefined &&
+    (previous.status !== updated.status || previous.value !== updated.value);
+  const hasDistinctFollowUp =
+    followUp !== undefined &&
+    normalizedText(followUp.question) !== normalizedText(activeQuestion);
+
+  if (
+    !combined.appliedTargetIds.has(activeRequirementId) ||
+    (!decisionChanged && !hasDistinctFollowUp)
+  ) {
+    recordAdaptiveDiagnostic('ineffective_response_validation', 'failed', {
+      reason: !combined.appliedTargetIds.has(activeRequirementId)
+        ? 'active_requirement_operation_not_applied'
+        : 'no_decision_change_or_distinct_follow_up',
+      decisionChanged,
+      hasDistinctFollowUp,
+      rejectedOperationReasons: combined.rejectedOperationReasons,
+    });
+    throw new GroqIntegrationError(
+      'INEFFECTIVE_RESPONSE',
+      'Groq returned an ineffective adaptive clarification response',
+    );
+  }
+
+  recordAdaptiveDiagnostic('ineffective_response_validation', 'passed', {
+    decisionChanged,
+    hasDistinctFollowUp,
+  });
+};
+
 export const clarifyBrief = async (
-  request: ClarifyRequest,
+  input: ClarifyRequest,
+  options: ClarificationOptions = {},
 ): Promise<ClarifyResponse> => {
+  const request = clarifyRequestSchema.parse(input);
   const answered = request.answers.filter(
     (answer) => answer.status === 'answered',
   );
@@ -348,17 +638,77 @@ export const clarifyBrief = async (
         request.language,
       ),
   );
-  const extracted = await extractRequirements(
-    request.originalRequest,
-    newAnswerRecords.map(({ question, answer }) => ({ question, answer })),
-    request.language,
+  const adaptiveContext = options.adaptiveContext;
+  const extractionAnswers = newAnswerRecords.map(
+    ({ id, question, answer }) => ({ id, question, answer }),
   );
-  const newlyValidated = validateRequirementEvidence(
-    request.originalRequest,
-    extracted,
-    answerHistory,
-    request.language,
-  );
+  let adaptiveExtracted: AdaptiveExtractedRequirement[] | undefined;
+  let rawExtracted: RawExtractedRequirement[];
+  if (adaptiveContext === undefined) {
+    rawExtracted = await extractRequirements(
+      request.originalRequest,
+      extractionAnswers.map(({ question, answer }) => ({ question, answer })),
+      request.language,
+    );
+  } else {
+    adaptiveExtracted = await extractRequirements(
+      request.originalRequest,
+      extractionAnswers,
+      request.language,
+      { adaptiveContext },
+    );
+    rawExtracted = adaptiveExtracted.map(toRawRequirement);
+  }
+  let newlyValidated: EvidenceValidationResult;
+  try {
+    newlyValidated = validateRequirementEvidence(
+      request.originalRequest,
+      rawExtracted,
+      answerHistory,
+      request.language,
+      adaptiveExtracted === undefined
+        ? undefined
+        : {
+            evidenceReferences: adaptiveExtracted.map(
+              ({ evidenceReferences }) => evidenceReferences,
+            ),
+          },
+    );
+  } catch (error) {
+    if (adaptiveExtracted !== undefined) {
+      recordAdaptiveDiagnostic('evidence_validation', 'failed', {
+        reason: 'validation_exception',
+        errorType: error instanceof Error ? error.name : 'unknown_error',
+      });
+    }
+    throw error;
+  }
+  if (adaptiveExtracted !== undefined) {
+    const statusChangedCount = adaptiveExtracted.filter(
+      ({ status }, index) =>
+        newlyValidated.requirements[index]?.status !== status,
+    ).length;
+    recordAdaptiveDiagnostic(
+      'evidence_validation',
+      statusChangedCount === 0 ? 'passed' : 'failed',
+      {
+        ...(statusChangedCount === 0
+          ? {}
+          : { reason: 'one_or_more_extracted_statuses_not_grounded' }),
+        requirementCount: newlyValidated.requirements.length,
+        confirmedCount: newlyValidated.requirements.filter(
+          ({ status }) => status === 'confirmed',
+        ).length,
+        unclearCount: newlyValidated.requirements.filter(
+          ({ status }) => status === 'unclear',
+        ).length,
+        missingCount: newlyValidated.requirements.filter(
+          ({ status }) => status === 'missing',
+        ).length,
+        statusChangedCount,
+      },
+    );
+  }
   const answeredQuestionIds = new Set(
     answered.map(({ questionId }) => questionId),
   );
@@ -367,11 +717,57 @@ export const clarifyBrief = async (
       answeredQuestionIds.has(question.id) ? question.requirementIds : [],
     ),
   );
-  const combined = combineRequirements(
-    previousRequirements,
-    newlyValidated,
-    targetedRequirementIds,
+  const previousQuestionByRequirementId = new Map(
+    request.previousAnalysis.clarificationQuestions.flatMap((question) =>
+      question.requirementIds.map(
+        (requirementId) => [requirementId, question.question] as const,
+      ),
+    ),
   );
+  let combined: EvidenceValidationResult;
+  let adaptiveResultIdMap: ReadonlyMap<string, string> | undefined;
+  if (adaptiveContext !== undefined && adaptiveExtracted !== undefined) {
+    const adaptiveCombined = combineAdaptiveRequirements(
+      previousRequirements,
+      newlyValidated,
+      adaptiveExtracted,
+      newAnswerRecords,
+      previousQuestionByRequirementId,
+    );
+    recordAdaptiveDiagnostic('adaptive_requirement_merge', 'passed', {
+      operationCount: adaptiveExtracted.length,
+      appliedTargetCount: adaptiveCombined.appliedTargetIds.size,
+      mappedOperationCount: adaptiveCombined.resultIdByExtractedId.size,
+      rejectedOperationReasons: adaptiveCombined.rejectedOperationReasons,
+    });
+    const activeQuestion = request.previousAnalysis.clarificationQuestions.find(
+      ({ id }) => id === adaptiveContext.activeQuestionId,
+    );
+    if (activeQuestion === undefined) {
+      recordAdaptiveDiagnostic('adaptive_requirement_merge', 'failed', {
+        reason: 'active_question_missing_from_analysis',
+      });
+      throw new GroqIntegrationError(
+        'MALFORMED_RESPONSE',
+        'Adaptive clarification context does not match the active question',
+      );
+    }
+    assertEffectiveAdaptiveResult(
+      adaptiveContext.activeRequirementId,
+      activeQuestion.question,
+      previousRequirements,
+      adaptiveCombined,
+      newlyValidated,
+    );
+    combined = adaptiveCombined;
+    adaptiveResultIdMap = adaptiveCombined.resultIdByExtractedId;
+  } else {
+    combined = combineRequirements(
+      previousRequirements,
+      newlyValidated,
+      targetedRequirementIds,
+    );
+  }
 
   const clarificationSuggestions = new Map(
     request.previousAnalysis.clarificationQuestions.flatMap((question) =>
@@ -396,11 +792,17 @@ export const clarifyBrief = async (
       continue;
     }
 
-    const matchingNewRequirement = newlyValidated.requirements.find(
-      (candidate) =>
-        candidate.category === requirement.category &&
-        candidate.value === requirement.value,
-    );
+    const matchingNewRequirement =
+      adaptiveResultIdMap === undefined
+        ? newlyValidated.requirements.find(
+            (candidate) =>
+              candidate.category === requirement.category &&
+              candidate.value === requirement.value,
+          )
+        : newlyValidated.requirements.find(
+            (candidate) =>
+              adaptiveResultIdMap.get(candidate.id) === requirement.id,
+          );
     const newSuggestion =
       matchingNewRequirement === undefined
         ? undefined
@@ -427,6 +829,5 @@ export const clarifyBrief = async (
   }
 
   const analysis = buildStructuredBrief(combined, request.language);
-
   return clarifyResponseSchema.parse({ analysis, answerHistory });
 };

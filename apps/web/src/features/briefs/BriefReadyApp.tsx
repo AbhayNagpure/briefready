@@ -37,14 +37,20 @@ export function BriefReadyApp() {
   const [theme, setTheme] = useState(readInitialTheme);
   const [language, setLanguage] = useState(readInitialLanguage);
   const {
+    acceptInterview,
     analysis,
     analyze,
+    answerInterviewQuestion,
     clarificationError,
-    clarify,
     error,
+    finishInterview,
+    interviewSnapshot,
     isLoading,
     isClarifying,
     request,
+    resumeInterview,
+    skipInterviewQuestion,
+    startInterview,
     startNewBrief,
     updateRequest,
   } = useBriefAnalysis(language);
@@ -80,9 +86,15 @@ export function BriefReadyApp() {
       <AnalysisWorkspace
         analysis={analysis}
         clarificationError={clarificationError}
+        interviewSnapshot={interviewSnapshot}
         isClarifying={isClarifying}
         language={language}
-        onClarify={clarify}
+        onInterviewAccept={acceptInterview}
+        onInterviewAnswer={answerInterviewQuestion}
+        onInterviewFinish={finishInterview}
+        onInterviewResume={resumeInterview}
+        onInterviewSkip={skipInterviewQuestion}
+        onInterviewStart={startInterview}
         onLanguageChange={changeLanguage}
         onStartNew={handleStartNew}
         onThemeToggle={toggleTheme}

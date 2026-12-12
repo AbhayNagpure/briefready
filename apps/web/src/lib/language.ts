@@ -139,7 +139,17 @@ const english = {
     markComplete: (name: string) => `Mark ${name} complete`,
   },
   clarification: {
-    review: 'Review answers',
+    review: 'Review your brief',
+    reviewDescription:
+      'Check the updated plan. You can answer more questions or accept it as it is.',
+    preparing: 'Preparing your next question',
+    retry: 'Try again',
+    resume: 'Answer more',
+    accept: 'Accept brief',
+    complete: 'Brief accepted',
+    questionUnavailable: 'This question is no longer available.',
+    questionNumber: (current: number) => `Question ${current}`,
+    finish: 'Review brief',
     close: 'Close',
     skipped: 'Skipped — this stays open.',
     change: 'Change',
@@ -177,9 +187,12 @@ const english = {
       'provider-rate-limit':
         'The AI service is busy. Your request is safe. Wait a moment and try again.',
       'rate-limit': 'Too many requests. Wait a moment and try again.',
+      'revision-conflict': 'The request changed. Please try again.',
       'request-too-long':
         'Request is too long. Keep it within 30,000 characters.',
       server: 'The service is busy. Your request is safe. Try again soon.',
+      'interview-state':
+        'The request could not be continued. Please try again.',
       timeout:
         'The AI service took too long. Your request is safe. Please try again.',
     },
@@ -190,9 +203,13 @@ const english = {
       'provider-rate-limit':
         'The AI service is busy. Your draft and answers are safe. Wait and try again.',
       'rate-limit': 'Too many requests. Wait a moment and try again.',
+      'revision-conflict':
+        'This brief changed before your answer was saved. Close the questions and try again.',
       'request-too-long':
         'Original request is too long. Keep it within 30,000 characters.',
       server: 'The service is busy. Your draft and answers are safe.',
+      'interview-state':
+        'No more questions can be opened from this point. Review your current brief.',
       timeout:
         'The AI service took too long. Your draft and answers are safe. Please try again.',
     },
@@ -317,7 +334,17 @@ const hinglish = {
     markComplete: (name: string) => `${name} complete mark karein`,
   },
   clarification: {
-    review: 'Answers check karein',
+    review: 'Apna brief check karein',
+    reviewDescription:
+      'Updated plan check karein. Aap aur questions answer kar sakte hain ya brief accept kar sakte hain.',
+    preparing: 'Agla question taiyar ho raha hai',
+    retry: 'Phir try karein',
+    resume: 'Aur answers dein',
+    accept: 'Brief accept karein',
+    complete: 'Brief accept ho gaya',
+    questionUnavailable: 'Yeh question ab available nahi hai.',
+    questionNumber: (current: number) => `Question ${current}`,
+    finish: 'Brief check karein',
     close: 'Band karein',
     skipped: 'Skip kiya — yeh open rahega.',
     change: 'Badlein',
@@ -355,9 +382,11 @@ const hinglish = {
       'provider-rate-limit':
         'AI service busy hai. Aapki request safe hai. Thodi der baad try karein.',
       'rate-limit': 'Bahut requests aa gayi hain. Thodi der baad try karein.',
+      'revision-conflict': 'Request badal gayi hai. Phir try karein.',
       'request-too-long':
         'Request bahut lambi hai. Ise 30,000 characters tak rakhein.',
       server: 'Service busy hai. Aapki request safe hai. Phir try karein.',
+      'interview-state': 'Request continue nahi hui. Phir try karein.',
       timeout:
         'AI service ne zyada time liya. Aapki request safe hai. Phir try karein.',
     },
@@ -368,9 +397,13 @@ const hinglish = {
       'provider-rate-limit':
         'AI service busy hai. Aapka draft aur answers safe hain. Thodi der baad try karein.',
       'rate-limit': 'Bahut requests aa gayi hain. Thodi der baad try karein.',
+      'revision-conflict':
+        'Answer save hone se pehle brief badal gaya. Questions band karke phir try karein.',
       'request-too-long':
         'Original request bahut lambi hai. Ise 30,000 characters tak rakhein.',
       server: 'Service busy hai. Aapka draft aur answers safe hain.',
+      'interview-state':
+        'Ab aur questions nahi khul sakte. Apna current brief check karein.',
       timeout:
         'AI service ne zyada time liya. Aapka draft aur answers safe hain. Phir try karein.',
     },

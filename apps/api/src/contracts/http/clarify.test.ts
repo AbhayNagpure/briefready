@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { MAX_REQUEST_LENGTH, type AnalyzeResponse } from './analyze.js';
-import { clarifyRequestSchema } from './clarify.js';
+import { clarifyRequestSchema, clientAnswerHistorySchema } from './clarify.js';
 
 const missingField = { status: 'missing', value: 'To be confirmed' } as const;
 const previousAnalysis: AnalyzeResponse = {
@@ -156,5 +156,30 @@ describe('clarifyRequestSchema', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe('clientAnswerHistorySchema', () => {
+  const answer = {
+    id: 'client-answer-1',
+    questionId: 'question-1',
+    question: 'What functionality is required?',
+    status: 'answered' as const,
+    answer: 'Visitors can submit a contact form.',
+  };
+
+  it('allows later evidence for the same question when record IDs differ', () => {
+    expect(
+      clientAnswerHistorySchema.safeParse([
+        answer,
+        { ...answer, id: 'client-answer-2' },
+      ]).success,
+    ).toBe(true);
+  });
+
+  it('rejects duplicate answer record IDs', () => {
+    expect(clientAnswerHistorySchema.safeParse([answer, answer]).success).toBe(
+      false,
+    );
   });
 });

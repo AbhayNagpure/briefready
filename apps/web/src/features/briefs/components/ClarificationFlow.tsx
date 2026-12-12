@@ -1,6 +1,5 @@
 import {
   AlertCircle,
-  ArrowLeft,
   ArrowRight,
   Check,
   LoaderCircle,
@@ -12,8 +11,8 @@ import { Button } from '../../../components/ui/Button';
 import { Textarea } from '../../../components/ui/Textarea';
 import {
   MAX_CLIENT_ANSWER_LENGTH,
-  type ClarificationAnswer,
   type ClarificationQuestion,
+  type InterviewSnapshot,
 } from '../../../lib/briefs-api';
 import { uiCopy, type ContentLanguage } from '../../../lib/language';
 
@@ -21,220 +20,185 @@ type ClarificationFlowProps = {
   error: string | null;
   isSubmitting: boolean;
   language: ContentLanguage;
+  onAccept: () => Promise<boolean>;
+  onAnswer: (answer: string) => Promise<boolean>;
   onClose: () => void;
-  onSubmit: (answers: ClarificationAnswer[]) => Promise<boolean>;
+  onFinish: () => Promise<boolean>;
+  onResume: () => Promise<boolean>;
+  onSkip: () => Promise<boolean>;
+  onStart: () => Promise<boolean>;
   questions: ClarificationQuestion[];
+  snapshot: InterviewSnapshot | null;
 };
 
 type AnswerMode = 'custom' | 'suggested';
+
+const ErrorMessage = ({ message }: { message: string }) => (
+  <div
+    role="alert"
+    className="mt-4 flex gap-3 border-l-2 border-negative bg-surface-subtle px-4 py-3 text-sm"
+  >
+    <AlertCircle
+      aria-hidden="true"
+      className="mt-0.5 size-4 shrink-0 text-negative"
+    />
+    <p>{message}</p>
+  </div>
+);
 
 export function ClarificationFlow({
   error,
   isSubmitting,
   language,
+  onAccept,
+  onAnswer,
   onClose,
-  onSubmit,
+  onFinish,
+  onResume,
+  onSkip,
+  onStart,
   questions,
+  snapshot,
 }: ClarificationFlowProps) {
   const copy = uiCopy[language].clarification;
-  const priorityLabels = {
-    high: copy.high,
-    medium: copy.medium,
-    low: copy.low,
-  } as const;
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [answerText, setAnswerText] = useState('');
-  const [responses, setResponses] = useState<
-    Record<string, ClarificationAnswer>
-  >({});
+  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
   const [answerModes, setAnswerModes] = useState<Record<string, AnswerMode>>(
     {},
   );
-  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
   const [customDrafts, setCustomDrafts] = useState<Record<string, string>>({});
-  const [isReviewing, setIsReviewing] = useState(false);
-  const [returnToReview, setReturnToReview] = useState(false);
-  const currentQuestion = questions[currentIndex];
 
-  if (currentQuestion === undefined) {
-    return null;
-  }
-
-  const isCustomAnswer = answerModes[currentQuestion.id] === 'custom';
-  const suggestedAnswers = currentQuestion.suggestedAnswers.slice(0, 3);
-
-  const savedAnswerFor = (question: ClarificationQuestion): string => {
-    const response = responses[question.id];
+  if (snapshot === null) {
     return (
-      answerDrafts[question.id] ??
-      (response?.status === 'answered' ? response.answer : '')
-    );
-  };
-
-  const selectAnswer = (mode: AnswerMode, value: string) => {
-    setAnswerModes((current) => ({
-      ...current,
-      [currentQuestion.id]: mode,
-    }));
-    setAnswerText(value);
-    setAnswerDrafts((current) => ({
-      ...current,
-      [currentQuestion.id]: value,
-    }));
-  };
-
-  const moveForward = (response: ClarificationAnswer) => {
-    setResponses((current) => ({
-      ...current,
-      [response.questionId]: response,
-    }));
-    if (returnToReview || currentIndex === questions.length - 1) {
-      setIsReviewing(true);
-      setReturnToReview(false);
-      return;
-    }
-
-    const nextIndex = currentIndex + 1;
-    setCurrentIndex(nextIndex);
-    const nextQuestion = questions[nextIndex];
-    setAnswerText(
-      nextQuestion === undefined ? '' : savedAnswerFor(nextQuestion),
-    );
-  };
-
-  const editResponse = (index: number, returnAfterEdit = false) => {
-    const question = questions[index];
-    if (question === undefined) {
-      return;
-    }
-
-    setCurrentIndex(index);
-    setAnswerText(savedAnswerFor(question));
-    setReturnToReview(returnAfterEdit);
-    setIsReviewing(false);
-  };
-
-  const orderedResponses = questions.flatMap((question) => {
-    const response = responses[question.id];
-    return response === undefined ? [] : [response];
-  });
-
-  if (isReviewing) {
-    return (
-      <section
-        key="review"
-        className="clarification-content"
-        aria-labelledby="clarification-review-heading"
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
-          <h3
-            id="clarification-review-heading"
-            className="text-base font-medium"
-          >
-            {copy.review}
-          </h3>
+      <section className="clarification-content" aria-live="polite">
+        <div className="flex items-start justify-between gap-4">
+          <h3 className="text-base font-medium">{copy.preparing}</h3>
           <button
             type="button"
-            className="text-sm font-medium text-text-secondary underline-offset-4 hover:text-foreground hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+            className="text-sm font-medium text-text-secondary hover:text-foreground"
             disabled={isSubmitting}
             onClick={onClose}
           >
             {copy.close}
           </button>
         </div>
-
-        <ol className="divide-y divide-border">
-          {questions.map((question, index) => {
-            const response = responses[question.id];
-            return (
-              <li key={question.id} className="py-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="break-words text-sm leading-6 text-text-secondary">
-                      {question.question}
-                    </p>
-                    <p className="mt-1 break-words whitespace-pre-wrap text-sm font-medium leading-6">
-                      {response?.status === 'answered'
-                        ? response.answer
-                        : copy.skipped}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="shrink-0 text-sm font-medium text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-                    disabled={isSubmitting}
-                    onClick={() => editResponse(index, true)}
-                  >
-                    {copy.change}
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-
-        {error ? (
-          <div
-            role="alert"
-            className="mt-4 flex gap-3 border-l-2 border-negative bg-surface-subtle px-4 py-3 text-sm"
-          >
-            <AlertCircle
-              aria-hidden="true"
-              className="mt-0.5 size-4 shrink-0 text-negative"
-            />
-            <p>{error}</p>
-          </div>
-        ) : null}
-
-        <div className="mt-6 flex flex-col-reverse justify-between gap-3 sm:flex-row">
-          <Button
-            variant="secondary"
-            disabled={isSubmitting}
-            onClick={() => editResponse(questions.length - 1)}
-          >
-            <ArrowLeft aria-hidden="true" />
-            {copy.back}
-          </Button>
-          <Button
-            disabled={
-              isSubmitting || orderedResponses.length !== questions.length
-            }
-            onClick={async () => {
-              const succeeded = await onSubmit(orderedResponses);
-              if (succeeded) {
-                onClose();
-              }
-            }}
-          >
+        {error ? <ErrorMessage message={error} /> : null}
+        <div className="mt-5 flex justify-end">
+          <Button disabled={isSubmitting} onClick={() => void onStart()}>
             {isSubmitting ? (
-              <>
-                <LoaderCircle aria-hidden="true" className="animate-spin" />
-                {copy.updating}
-              </>
-            ) : (
-              <>
-                {copy.update}
-                <ArrowRight aria-hidden="true" />
-              </>
-            )}
+              <LoaderCircle aria-hidden="true" className="animate-spin" />
+            ) : null}
+            {isSubmitting ? copy.preparing : copy.retry}
           </Button>
         </div>
       </section>
     );
   }
 
-  const canAnswer = answerText.trim().length > 0;
+  if (snapshot.phase === 'reviewing') {
+    return (
+      <section
+        className="clarification-content"
+        aria-labelledby="interview-review-heading"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h3 id="interview-review-heading" className="text-base font-medium">
+              {copy.review}
+            </h3>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-text-secondary">
+              {copy.reviewDescription}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="text-sm font-medium text-text-secondary hover:text-foreground"
+            disabled={isSubmitting}
+            onClick={onClose}
+          >
+            {copy.close}
+          </button>
+        </div>
+        {error ? <ErrorMessage message={error} /> : null}
+        <div className="mt-6 flex flex-col-reverse justify-end gap-3 sm:flex-row">
+          {questions.length > 0 ? (
+            <Button
+              variant="secondary"
+              disabled={isSubmitting}
+              onClick={() => void onResume()}
+            >
+              {copy.resume}
+            </Button>
+          ) : null}
+          <Button
+            disabled={isSubmitting}
+            onClick={async () => {
+              if (await onAccept()) {
+                onClose();
+              }
+            }}
+          >
+            {isSubmitting ? (
+              <LoaderCircle aria-hidden="true" className="animate-spin" />
+            ) : null}
+            {copy.accept}
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
+  if (snapshot.phase === 'complete') {
+    return (
+      <section className="clarification-content">
+        <h3 className="text-base font-medium">{copy.complete}</h3>
+        <div className="mt-5 flex justify-end">
+          <Button onClick={onClose}>{copy.close}</Button>
+        </div>
+      </section>
+    );
+  }
+
+  const currentQuestion = questions.find(
+    ({ id }) => id === snapshot.activeQuestionId,
+  );
+  if (currentQuestion === undefined) {
+    return (
+      <section className="clarification-content">
+        <ErrorMessage message={copy.questionUnavailable} />
+        <div className="mt-5 flex justify-end">
+          <Button variant="secondary" onClick={onClose}>
+            {copy.close}
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
+  const occurrenceKey = `${snapshot.revision}:${currentQuestion.id}`;
+  const answerText = answerDrafts[occurrenceKey] ?? '';
+  const isCustomAnswer = answerModes[occurrenceKey] === 'custom';
+  const suggestedAnswers = currentQuestion.suggestedAnswers.slice(0, 3);
+  const priorityLabel = {
+    high: copy.high,
+    medium: copy.medium,
+    low: copy.low,
+  }[currentQuestion.priority];
+
+  const selectAnswer = (mode: AnswerMode, value: string) => {
+    setAnswerModes((current) => ({ ...current, [occurrenceKey]: mode }));
+    setAnswerDrafts((current) => ({ ...current, [occurrenceKey]: value }));
+  };
+
   return (
     <section
-      key={currentQuestion.id}
       className="clarification-content"
       aria-labelledby="clarification-question-heading"
     >
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-text-muted">
-            {copy.questionCount(currentIndex + 1, questions.length)} ·{' '}
-            {priorityLabels[currentQuestion.priority]}
+            {copy.questionNumber(snapshot.askedDecisions.length)} ·{' '}
+            {priorityLabel}
           </p>
           <h3
             id="clarification-question-heading"
@@ -245,33 +209,19 @@ export function ClarificationFlow({
         </div>
         <button
           type="button"
-          className="text-sm font-medium text-text-secondary underline-offset-4 hover:text-foreground hover:underline"
+          className="text-sm font-medium text-text-secondary hover:text-foreground"
+          disabled={isSubmitting}
           onClick={onClose}
         >
           {copy.close}
         </button>
       </div>
 
-      <div
-        className="mt-4 h-px overflow-hidden bg-border"
-        role="progressbar"
-        aria-label={copy.progress}
-        aria-valuemin={1}
-        aria-valuemax={questions.length}
-        aria-valuenow={currentIndex + 1}
-      >
-        <div
-          className="h-full bg-accent"
-          style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
-        />
-      </div>
-
-      <fieldset className="mt-6">
+      <fieldset className="mt-6" disabled={isSubmitting}>
         <legend className="sr-only">{copy.choices}</legend>
         <div className="grid gap-2">
           {suggestedAnswers.map((option) => {
             const isSelected = !isCustomAnswer && answerText === option.label;
-
             return (
               <button
                 key={option.label}
@@ -315,10 +265,9 @@ export function ClarificationFlow({
                 : 'border-border bg-background hover:border-border-strong hover:bg-surface-subtle'
             }`}
             aria-pressed={isCustomAnswer}
-            onClick={() => {
-              const customDraft = customDrafts[currentQuestion.id] ?? '';
-              selectAnswer('custom', customDraft);
-            }}
+            onClick={() =>
+              selectAnswer('custom', customDrafts[occurrenceKey] ?? '')
+            }
           >
             <span
               aria-hidden="true"
@@ -351,14 +300,13 @@ export function ClarificationFlow({
             value={answerText}
             onChange={(event) => {
               const nextAnswer = event.target.value;
-              setAnswerText(nextAnswer);
-              setCustomDrafts((current) => ({
-                ...current,
-                [currentQuestion.id]: nextAnswer,
-              }));
               setAnswerDrafts((current) => ({
                 ...current,
-                [currentQuestion.id]: nextAnswer,
+                [occurrenceKey]: nextAnswer,
+              }));
+              setCustomDrafts((current) => ({
+                ...current,
+                [occurrenceKey]: nextAnswer,
               }));
             }}
           />
@@ -369,48 +317,33 @@ export function ClarificationFlow({
         </div>
       ) : null}
 
+      {error ? <ErrorMessage message={error} /> : null}
+
       <div className="mt-6 flex flex-col-reverse justify-between gap-3 sm:flex-row">
-        {currentIndex > 0 ? (
-          <Button
-            variant="secondary"
-            onClick={() => editResponse(currentIndex - 1)}
-          >
-            <ArrowLeft aria-hidden="true" />
-            {copy.back}
-          </Button>
-        ) : (
-          <span />
-        )}
+        <Button
+          variant="secondary"
+          disabled={isSubmitting}
+          onClick={() => void onFinish()}
+        >
+          {copy.finish}
+        </Button>
         <div className="flex flex-col-reverse gap-3 sm:flex-row">
           <Button
             variant="secondary"
-            onClick={() =>
-              moveForward({
-                questionId: currentQuestion.id,
-                question: currentQuestion.question,
-                status: 'skipped',
-              })
-            }
+            disabled={isSubmitting}
+            onClick={() => void onSkip()}
           >
             {copy.skip}
           </Button>
           <Button
-            disabled={!canAnswer}
-            onClick={() =>
-              moveForward({
-                questionId: currentQuestion.id,
-                question: currentQuestion.question,
-                status: 'answered',
-                answer: answerText,
-              })
-            }
+            disabled={isSubmitting || answerText.trim().length === 0}
+            onClick={() => void onAnswer(answerText)}
           >
-            {returnToReview
-              ? copy.saveChange
-              : currentIndex === questions.length - 1
-                ? copy.reviewAnswers
-                : copy.next}
-            <ArrowRight aria-hidden="true" />
+            {isSubmitting ? (
+              <LoaderCircle aria-hidden="true" className="animate-spin" />
+            ) : null}
+            {isSubmitting ? copy.updating : copy.next}
+            {!isSubmitting ? <ArrowRight aria-hidden="true" /> : null}
           </Button>
         </div>
       </div>

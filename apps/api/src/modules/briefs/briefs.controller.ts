@@ -2,9 +2,17 @@ import type { RequestHandler } from 'express';
 
 import { analyzeRequestSchema } from '../../contracts/http/analyze.js';
 import { clarifyRequestSchema } from '../../contracts/http/clarify.js';
+import {
+  interviewNextRequestSchema,
+  interviewNextResponseSchema,
+} from '../../contracts/http/interview.js';
 import { RequestValidationError } from '../../middleware/api-error.middleware.js';
 import { analyzeClientRequest } from './analysis.service.js';
 import { clarifyBrief } from './clarification.service.js';
+import {
+  advanceInterview,
+  InterviewTransitionError,
+} from './interview.service.js';
 
 const validationDetails = (
   issues: readonly { path: PropertyKey[]; message: string }[],
@@ -62,6 +70,44 @@ export const clarifyBriefHandler: RequestHandler = async (
   try {
     const result = await clarifyBrief(validationResult.data);
     response.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const advanceInterviewHandler: RequestHandler = async (
+  request,
+  response,
+  next,
+) => {
+  const validationResult = interviewNextRequestSchema.safeParse(request.body);
+
+  if (!validationResult.success) {
+    const revisionConflict = validationResult.error.issues.some(
+      (issue) =>
+        issue.code === 'custom' && issue.path[0] === 'expectedRevision',
+    );
+    if (revisionConflict) {
+      next(
+        new InterviewTransitionError(
+          'INTERVIEW_REVISION_CONFLICT',
+          'The expected revision does not match the interview snapshot.',
+        ),
+      );
+      return;
+    }
+
+    next(
+      new RequestValidationError(
+        validationDetails(validationResult.error.issues),
+      ),
+    );
+    return;
+  }
+
+  try {
+    const result = await advanceInterview(validationResult.data);
+    response.status(200).json(interviewNextResponseSchema.parse(result));
   } catch (error) {
     next(error);
   }

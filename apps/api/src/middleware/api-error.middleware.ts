@@ -2,6 +2,7 @@ import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 
 import type { ApiErrorResponse } from '../contracts/http/errors.js';
 import { GroqIntegrationError } from '../integrations/groq.js';
+import { InterviewTransitionError } from '../modules/briefs/interview.service.js';
 
 type ValidationDetails = NonNullable<ApiErrorResponse['error']['details']>;
 
@@ -71,6 +72,13 @@ const providerFailure = (
         code: 'UPSTREAM_UNAVAILABLE',
         message:
           'The AI service returned an unusable response. Please try again.',
+      };
+    case 'INEFFECTIVE_RESPONSE':
+      return {
+        status: 422,
+        code: 'INTERVIEW_ANSWER_NOT_APPLIED',
+        message:
+          'We could not safely apply that answer to the current question. Add a little more detail and try again. Your brief is unchanged.',
       };
     case 'CONFIGURATION_ERROR':
     case 'INVALID_REQUEST':
@@ -155,6 +163,19 @@ export const apiErrorHandler: ErrorRequestHandler = (
       error: {
         code: failure.code,
         message: failure.message,
+      },
+    });
+    return;
+  }
+
+  if (error instanceof InterviewTransitionError) {
+    sendError(response, 409, {
+      error: {
+        code: error.code,
+        message:
+          error.code === 'INTERVIEW_REVISION_CONFLICT'
+            ? 'The interview revision no longer matches. Refresh and try again.'
+            : 'That action is not allowed for the current interview state.',
       },
     });
     return;

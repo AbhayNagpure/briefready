@@ -14,13 +14,17 @@ vi.mock('../../integrations/groq.js', async (importOriginal) => {
 
 import { GroqIntegrationError } from '../../integrations/groq.js';
 import {
+  buildAdaptiveRequirementClarificationSystemPrompt,
   buildRequirementClarificationSystemPrompt,
   buildRequirementExtractionSystemPrompt,
   requirementClarificationSystemPrompt,
   requirementExtractionSystemPrompt,
 } from './requirement-extraction.prompt.js';
 import { rawRequirementExtractionJsonSchema } from './requirement-extraction-response.schema.js';
-import { extractRequirements } from './requirement-extraction.service.js';
+import {
+  extractRequirements,
+  type AdaptiveExtractionContext,
+} from './requirement-extraction.service.js';
 
 const suggestedAnswers = [
   { label: 'Share a fixed date', tradeoff: null },
@@ -195,4 +199,136 @@ describe('extractRequirements', () => {
       });
     },
   );
+
+  it('places the active requirement and question first without dropping identifiers', async () => {
+    const activeRequirementId = 'requirement-active';
+    const activeQuestionId = 'question-active';
+    const requirements = [
+      ...Array.from({ length: 50 }, (_, index) => ({
+        id: `requirement-${index + 1}`,
+        category: 'functionality' as const,
+        label: 'Required functionality',
+        status: 'missing' as const,
+        value: 'To be confirmed' as const,
+      })),
+      {
+        id: activeRequirementId,
+        category: 'functionality' as const,
+        label: 'Required functionality',
+        status: 'missing' as const,
+        value: 'To be confirmed' as const,
+      },
+    ];
+    const questionFor = (index: number) => ({
+      id: `question-${index + 1}`,
+      question: `Earlier question ${index + 1}?`,
+      whyItMatters: 'It affects the work.',
+      suggestedAnswers: [],
+      priority: 'medium' as const,
+      requirementIds: [`requirement-${index + 1}`],
+    });
+    const remainingQuestions = [
+      ...Array.from({ length: 50 }, (_, index) => questionFor(index)),
+      {
+        id: activeQuestionId,
+        question: 'How should the active decision work?',
+        whyItMatters: 'It affects the work.',
+        suggestedAnswers: [],
+        priority: 'high' as const,
+        requirementIds: [activeRequirementId],
+      },
+    ];
+    const adaptiveContext: AdaptiveExtractionContext = {
+      requirements,
+      answerHistory: [],
+      remainingQuestions,
+      skippedQuestions: [],
+      activeRequirementId,
+      activeQuestionId,
+      activeQuestionRequirementIds: [activeRequirementId],
+    };
+    requestStructuredJsonCompletionMock.mockResolvedValue({ requirements: [] });
+
+    await extractRequirements(
+      'Build a booking website.',
+      [
+        {
+          id: 'client-answer-1',
+          question: 'How should the active decision work?',
+          answer: 'I am still deciding.',
+        },
+      ],
+      'english',
+      { adaptiveContext },
+    );
+
+    const contextMessage = requestStructuredJsonCompletionMock.mock
+      .calls[0]?.[0].userMessages[1] as string;
+    expect(
+      requestStructuredJsonCompletionMock.mock.calls[0]?.[0].systemInstructions,
+    ).toBe(buildAdaptiveRequirementClarificationSystemPrompt('english'));
+    expect(
+      requestStructuredJsonCompletionMock.mock.calls[0]?.[0].systemInstructions,
+    ).toContain('the first operation must update the active requirement');
+    const serializedContext = contextMessage.slice(
+      contextMessage.indexOf('\n') + 1,
+    );
+    const parsedContext = JSON.parse(serializedContext) as {
+      requirements: { id: string }[];
+      remainingDecisions: { id: string }[];
+    };
+    expect(parsedContext.requirements[0]?.id).toBe(activeRequirementId);
+    expect(parsedContext.remainingDecisions[0]?.id).toBe(activeQuestionId);
+    expect(parsedContext.requirements).toHaveLength(51);
+    expect(parsedContext.remainingDecisions).toHaveLength(51);
+  });
+
+  it('rejects oversized adaptive context without truncating identifiers or calling the provider', async () => {
+    const longRequirementId = `requirement-${'x'.repeat(20_000)}`;
+    const adaptiveContext: AdaptiveExtractionContext = {
+      requirements: [
+        {
+          id: longRequirementId,
+          category: 'functionality',
+          label: 'Required functionality',
+          status: 'missing',
+          value: 'To be confirmed',
+        },
+      ],
+      answerHistory: [],
+      remainingQuestions: [
+        {
+          id: 'question-active',
+          question: 'How should this work?',
+          whyItMatters: 'It affects the work.',
+          suggestedAnswers: [],
+          priority: 'high',
+          requirementIds: [longRequirementId],
+        },
+      ],
+      skippedQuestions: [],
+      activeRequirementId: longRequirementId,
+      activeQuestionId: 'question-active',
+      activeQuestionRequirementIds: [longRequirementId],
+    };
+
+    await expect(
+      extractRequirements(
+        'Build a booking website.',
+        [
+          {
+            id: 'client-answer-1',
+            question: 'How should this work?',
+            answer: 'Use email.',
+          },
+        ],
+        'english',
+        { adaptiveContext },
+      ),
+    ).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+      message: 'Adaptive interview context exceeds the supported size',
+    });
+    expect(requestStructuredJsonCompletionMock).not.toHaveBeenCalled();
+  });
 });

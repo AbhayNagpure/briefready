@@ -16,7 +16,7 @@ import { AutoResizeTextarea } from '../../../components/ui/AutoResizeTextarea';
 import { Button } from '../../../components/ui/Button';
 import type {
   AnalyzeResponse,
-  ClarificationAnswer,
+  InterviewSnapshot,
 } from '../../../lib/briefs-api';
 import {
   languageName,
@@ -63,9 +63,15 @@ type OutputEditorProps = {
   analysis: AnalyzeResponse;
   clarificationError: string | null;
   editor: ReturnType<typeof useEditableAnalysis>;
+  interviewSnapshot: InterviewSnapshot | null;
   isClarifying: boolean;
   language: ContentLanguage;
-  onClarify: (answers: ClarificationAnswer[]) => Promise<boolean>;
+  onInterviewAccept: () => Promise<boolean>;
+  onInterviewAnswer: (answer: string) => Promise<boolean>;
+  onInterviewFinish: () => Promise<boolean>;
+  onInterviewResume: () => Promise<boolean>;
+  onInterviewSkip: () => Promise<boolean>;
+  onInterviewStart: () => Promise<boolean>;
 };
 
 type BriefValueDisplayProps = {
@@ -152,9 +158,15 @@ export function OutputEditor({
   analysis,
   clarificationError,
   editor,
+  interviewSnapshot,
   isClarifying,
   language,
-  onClarify,
+  onInterviewAccept,
+  onInterviewAnswer,
+  onInterviewFinish,
+  onInterviewResume,
+  onInterviewSkip,
+  onInterviewStart,
 }: OutputEditorProps) {
   const copy = uiCopy[language];
   const sections = [
@@ -199,6 +211,9 @@ export function OutputEditor({
     ReadonlySet<number>
   >(() => new Set());
   const currentQuestions = analysis.clarificationQuestions;
+  const canOpenInterview =
+    interviewSnapshot?.phase === 'reviewing' ||
+    (interviewSnapshot?.phase !== 'complete' && currentQuestions.length > 0);
 
   const sectionText = () => {
     switch (activeSection) {
@@ -232,6 +247,7 @@ export function OutputEditor({
     setEditingBriefField(null);
     setIsClarificationClosing(false);
     setIsClarificationOpen(true);
+    void onInterviewStart();
   };
 
   const closeClarification = () => {
@@ -265,13 +281,15 @@ export function OutputEditor({
             </h2>
             {!isClarificationOpen ? (
               <div className="flex flex-wrap gap-2">
-                {currentQuestions.length > 0 ? (
+                {canOpenInterview ? (
                   <Button
                     className="min-h-11 rounded-lg px-4"
                     onClick={openClarification}
                     disabled={isClarifying}
                   >
-                    {copy.output.answerQuestions()}
+                    {interviewSnapshot?.phase === 'reviewing'
+                      ? copy.clarification.review
+                      : copy.output.answerQuestions()}
                   </Button>
                 ) : null}
                 <Button
@@ -364,10 +382,16 @@ export function OutputEditor({
             <ClarificationFlow
               error={clarificationError}
               isSubmitting={isClarifying}
+              onAccept={onInterviewAccept}
+              onAnswer={onInterviewAnswer}
               onClose={closeClarification}
-              onSubmit={onClarify}
+              onFinish={onInterviewFinish}
+              onResume={onInterviewResume}
+              onSkip={onInterviewSkip}
+              onStart={onInterviewStart}
               questions={currentQuestions}
               language={language}
+              snapshot={interviewSnapshot}
             />
           </div>
         ) : null}

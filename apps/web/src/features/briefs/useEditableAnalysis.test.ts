@@ -107,4 +107,52 @@ describe('editable analysis reconciliation', () => {
       },
     ]);
   });
+
+  it('preserves manual brief and checklist edits across an adaptive update', () => {
+    const currentBrief = {
+      ...briefValues('Before answer'),
+      functionality: 'Manually refined feature list',
+    };
+    const incomingBrief = briefValues('Updated after answer');
+    const currentDeliverables = [
+      {
+        id: 'deliverable-1',
+        name: 'Edited work item',
+        description: 'Keep these manual details',
+        requirementIds: ['requirement-1'],
+        completed: true,
+      },
+    ];
+    const incomingDeliverables = [
+      {
+        id: 'deliverable-new',
+        name: 'Generated work item',
+        description: 'Generated details',
+        requirementIds: ['requirement-1'],
+        completed: false,
+      },
+    ];
+
+    expect(
+      reconcileBriefValues(
+        currentBrief,
+        incomingBrief,
+        new Set(['functionality']),
+      ).functionality,
+    ).toBe('Manually refined feature list');
+    expect(
+      reconcileDeliverables(
+        currentDeliverables,
+        incomingDeliverables,
+        new Set(['requirement-1']),
+      ),
+    ).toEqual([
+      {
+        ...incomingDeliverables[0],
+        name: 'Edited work item',
+        description: 'Keep these manual details',
+        completed: true,
+      },
+    ]);
+  });
 });

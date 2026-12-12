@@ -9,6 +9,7 @@ import {
   type RequirementCategory,
 } from '../../contracts/http/requirements.js';
 import type {
+  AdaptiveEvidenceReference,
   RawExtractedRequirement,
   SuggestedClarificationQuestion,
 } from './requirement-extraction-response.schema.js';
@@ -63,6 +64,12 @@ export type EvidenceValidationResult = {
 export type ClientAnswerEvidenceSource = {
   id: string;
   answer: string;
+};
+
+export type EvidenceValidationOptions = {
+  evidenceReferences?: readonly (
+    readonly AdaptiveEvidenceReference[] | undefined
+  )[];
 };
 
 const createDuplicateKey = (requirement: RawExtractedRequirement): string =>
@@ -306,6 +313,21 @@ const semanticAnchors = (value: string): Set<string> =>
     ).filter((token) => !nonSemanticAnchors.has(token)),
   );
 
+export const hasRelevantSemanticOverlap = (
+  source: string,
+  target: string,
+): boolean => {
+  const sourceAnchors = semanticAnchors(source);
+  const targetAnchors = semanticAnchors(target);
+  const requiredMatches = Math.min(2, targetAnchors.size);
+
+  return (
+    requiredMatches > 0 &&
+    [...targetAnchors].filter((token) => sourceAnchors.has(token)).length >=
+      requiredMatches
+  );
+};
+
 const statementIsSupportedBy = (
   statement: string,
   contexts: readonly string[],
@@ -372,6 +394,61 @@ const locateEvidence = (
   };
 };
 
+const locateReferencedEvidence = (
+  originalRequest: string,
+  reference: AdaptiveEvidenceReference,
+  clientAnswers: readonly ClientAnswerEvidenceSource[],
+): LocatedEvidence | undefined => {
+  if (reference.quotation.trim().length === 0) {
+    return undefined;
+  }
+
+  if (reference.source === 'original_request') {
+    const startIndex = originalRequest.indexOf(reference.quotation);
+    if (startIndex === -1) {
+      return undefined;
+    }
+
+    return {
+      evidence: {
+        source: 'original_request',
+        excerpt: reference.quotation,
+        startIndex,
+        endIndex: startIndex + reference.quotation.length,
+      },
+      sourceContext: containingSentence(
+        originalRequest,
+        startIndex,
+        startIndex + reference.quotation.length,
+      ),
+    };
+  }
+
+  const clientAnswerId = reference.clientAnswerId;
+  if (clientAnswerId === null) {
+    return undefined;
+  }
+  const source = clientAnswers.find(({ id }) => id === clientAnswerId)?.answer;
+  if (source === undefined) {
+    return undefined;
+  }
+  const startIndex = source.indexOf(reference.quotation);
+  if (startIndex === -1) {
+    return undefined;
+  }
+
+  return {
+    evidence: {
+      source: 'client_answer',
+      clientAnswerId,
+      excerpt: reference.quotation,
+    },
+    // Corrections and conflicts are evaluated against the complete answer,
+    // not only the selected quotation.
+    sourceContext: source,
+  };
+};
+
 const createMissingRequirement = (
   id: string,
   category: RequirementCategory,
@@ -392,6 +469,7 @@ const validateRequirement = (
   clientAnswers: readonly ClientAnswerEvidenceSource[],
   language: ContentLanguage,
   coveredAmbiguities: ReadonlySet<string>,
+  evidenceReferences?: readonly AdaptiveEvidenceReference[],
 ): Requirement => {
   const category =
     requirement.basis === 'business_goal'
@@ -402,8 +480,12 @@ const validateRequirement = (
     return createMissingRequirement(id, category, language);
   }
 
-  const locatedEvidence = requirement.sourceQuotations.flatMap((quotation) => {
-    const located = locateEvidence(originalRequest, quotation, clientAnswers);
+  const references = evidenceReferences ?? requirement.sourceQuotations;
+  const locatedEvidence = references.flatMap((reference) => {
+    const located =
+      typeof reference === 'string'
+        ? locateEvidence(originalRequest, reference, clientAnswers)
+        : locateReferencedEvidence(originalRequest, reference, clientAnswers);
     return located === undefined ? [] : [located];
   });
 
@@ -411,8 +493,7 @@ const validateRequirement = (
     return createMissingRequirement(id, category, language);
   }
 
-  const allQuotationsLocated =
-    locatedEvidence.length === requirement.sourceQuotations.length;
+  const allQuotationsLocated = locatedEvidence.length === references.length;
   const evidenceContexts = locatedEvidence.map(
     ({ sourceContext }) => sourceContext,
   );
@@ -496,6 +577,7 @@ export const validateRequirementEvidence = (
   extractedRequirements: readonly RawExtractedRequirement[],
   clientAnswers: readonly ClientAnswerEvidenceSource[] = [],
   language: ContentLanguage = 'english',
+  options: EvidenceValidationOptions = {},
 ): EvidenceValidationResult => {
   const requirements: Requirement[] = [];
   const exclusionRequirementIds: string[] = [];
@@ -516,9 +598,12 @@ export const validateRequirementEvidence = (
       ]),
   );
 
-  for (const extractedRequirement of consolidateExactDuplicates(
-    extractedRequirements,
-  )) {
+  const requirementsToValidate =
+    options.evidenceReferences === undefined
+      ? consolidateExactDuplicates(extractedRequirements)
+      : extractedRequirements;
+
+  requirementsToValidate.forEach((extractedRequirement, index) => {
     const id = `requirement-${requirements.length + 1}`;
     const requirement = validateRequirement(
       originalRequest,
@@ -527,6 +612,7 @@ export const validateRequirementEvidence = (
       clientAnswers,
       language,
       coveredAmbiguities,
+      options.evidenceReferences?.[index],
     );
 
     requirements.push(requirement);
@@ -550,7 +636,7 @@ export const validateRequirementEvidence = (
     ) {
       exclusionRequirementIds.push(id);
     }
-  }
+  });
 
   return {
     originalRequest,

@@ -30,4 +30,16 @@ describe('apiErrorResponseSchema', () => {
 
     expect(result.success).toBe(false);
   });
+
+  it.each([
+    'INVALID_INTERVIEW_TRANSITION',
+    'INTERVIEW_REVISION_CONFLICT',
+    'INTERVIEW_ANSWER_NOT_APPLIED',
+  ])('accepts the %s interview error code', (code) => {
+    expect(
+      apiErrorResponseSchema.safeParse({
+        error: { code, message: 'The interview state could not be updated.' },
+      }).success,
+    ).toBe(true);
+  });
 });

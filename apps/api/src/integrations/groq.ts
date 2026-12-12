@@ -53,6 +53,7 @@ export type GroqIntegrationErrorCode =
   | 'TIMEOUT_ERROR'
   | 'EMPTY_RESPONSE'
   | 'MALFORMED_RESPONSE'
+  | 'INEFFECTIVE_RESPONSE'
   | 'PROVIDER_UNAVAILABLE'
   | 'PROVIDER_ERROR';
 

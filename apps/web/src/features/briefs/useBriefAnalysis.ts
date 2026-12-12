@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  advanceInterview as requestInterviewTransition,
   analyzeBrief,
   BriefsApiError,
-  clarifyBrief,
   type AnalyzeResponse,
-  type ClarificationAnswer,
   type ClientAnswerRecord,
+  type InterviewAction,
+  type InterviewSnapshot,
 } from '../../lib/briefs-api';
 import { uiCopy, type ContentLanguage } from '../../lib/language';
 
@@ -23,6 +24,8 @@ export function useBriefAnalysis(language: ContentLanguage) {
     null,
   );
   const [answerHistory, setAnswerHistory] = useState<ClientAnswerRecord[]>([]);
+  const [interviewSnapshot, setInterviewSnapshot] =
+    useState<InterviewSnapshot | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
 
   useEffect(
@@ -49,7 +52,11 @@ export function useBriefAnalysis(language: ContentLanguage) {
 
     try {
       const result = await analyzeBrief(request, language, controller.signal);
-      setAnalysis(result);
+      if (activeRequest.current === controller) {
+        setAnalysis(result);
+        setAnswerHistory([]);
+        setInterviewSnapshot(null);
+      }
     } catch (caughtError) {
       if (isAbortError(caughtError)) {
         return;
@@ -76,12 +83,13 @@ export function useBriefAnalysis(language: ContentLanguage) {
     setIsLoading(false);
     setRequest('');
     setAnswerHistory([]);
+    setInterviewSnapshot(null);
     setClarificationError(null);
     setIsClarifying(false);
   }, []);
 
-  const clarify = useCallback(
-    async (answers: ClarificationAnswer[]): Promise<boolean> => {
+  const runInterviewAction = useCallback(
+    async (action: InterviewAction): Promise<boolean> => {
       if (analysis === null || isClarifying || activeRequest.current !== null) {
         return false;
       }
@@ -92,18 +100,21 @@ export function useBriefAnalysis(language: ContentLanguage) {
       setIsClarifying(true);
 
       try {
-        const result = await clarifyBrief(
+        const result = await requestInterviewTransition(
           {
-            language: analysis.language,
-            originalRequest: analysis.originalRequest,
             previousAnalysis: analysis,
-            previousAnswers: answerHistory,
-            answers,
+            snapshot: interviewSnapshot,
+            expectedRevision: interviewSnapshot?.revision ?? 0,
+            action,
           },
           controller.signal,
         );
+        if (activeRequest.current !== controller) {
+          return false;
+        }
         setAnalysis(result.analysis);
-        setAnswerHistory(result.answerHistory);
+        setInterviewSnapshot(result.snapshot);
+        setAnswerHistory(result.snapshot.answerHistory);
         return true;
       } catch (caughtError) {
         if (isAbortError(caughtError)) {
@@ -123,18 +134,93 @@ export function useBriefAnalysis(language: ContentLanguage) {
         }
       }
     },
-    [analysis, answerHistory, isClarifying, language],
+    [analysis, interviewSnapshot, isClarifying, language],
+  );
+
+  const startInterview = useCallback((): Promise<boolean> => {
+    if (interviewSnapshot !== null) {
+      setClarificationError(null);
+      return Promise.resolve(true);
+    }
+
+    return runInterviewAction({ type: 'start', answerHistory });
+  }, [answerHistory, interviewSnapshot, runInterviewAction]);
+
+  const respondToActiveQuestion = useCallback(
+    (answer?: string): Promise<boolean> => {
+      if (
+        analysis === null ||
+        interviewSnapshot?.phase !== 'asking' ||
+        interviewSnapshot.activeQuestionId === null ||
+        interviewSnapshot.activeRequirementId === null
+      ) {
+        return Promise.resolve(false);
+      }
+
+      const question = analysis.clarificationQuestions.find(
+        ({ id }) => id === interviewSnapshot.activeQuestionId,
+      );
+      if (question === undefined) {
+        return Promise.resolve(false);
+      }
+
+      const reference = {
+        questionId: question.id,
+        question: question.question,
+      };
+      return runInterviewAction(
+        answer === undefined
+          ? {
+              type: 'skip',
+              requirementId: interviewSnapshot.activeRequirementId,
+              response: { ...reference, status: 'skipped' },
+            }
+          : {
+              type: 'answer',
+              requirementId: interviewSnapshot.activeRequirementId,
+              response: { ...reference, status: 'answered', answer },
+            },
+      );
+    },
+    [analysis, interviewSnapshot, runInterviewAction],
+  );
+
+  const answerInterviewQuestion = useCallback(
+    (answer: string) => respondToActiveQuestion(answer),
+    [respondToActiveQuestion],
+  );
+  const skipInterviewQuestion = useCallback(
+    () => respondToActiveQuestion(),
+    [respondToActiveQuestion],
+  );
+  const finishInterview = useCallback(
+    () => runInterviewAction({ type: 'finish' }),
+    [runInterviewAction],
+  );
+  const resumeInterview = useCallback(
+    () => runInterviewAction({ type: 'resume' }),
+    [runInterviewAction],
+  );
+  const acceptInterview = useCallback(
+    () => runInterviewAction({ type: 'accept' }),
+    [runInterviewAction],
   );
 
   return {
+    acceptInterview,
     analysis,
     analyze,
+    answerInterviewQuestion,
     clarificationError,
-    clarify,
     error,
+    finishInterview,
+    interviewSnapshot,
     isLoading,
     isClarifying,
     request,
+    resumeInterview,
+    skipInterviewQuestion,
+    startInterview,
     startNewBrief,
     updateRequest,
   };

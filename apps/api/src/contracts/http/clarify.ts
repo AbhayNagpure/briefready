@@ -47,55 +47,45 @@ export const clientAnswerRecordSchema = answeredClarificationSchema
   .extend({ id: identifierSchema })
   .strict();
 
-const findDuplicateIndices = (
-  values: readonly { id?: string; questionId: string }[],
+const addDuplicateAnswerIdIssues = (
+  answers: readonly z.infer<typeof clientAnswerRecordSchema>[],
+  context: z.RefinementCtx,
 ) => {
-  const ids = new Set<string>();
-  const questionIds = new Set<string>();
-  const duplicateIds: number[] = [];
-  const duplicateQuestionIds: number[] = [];
+  const answerIds = new Set<string>();
 
-  values.forEach((value, index) => {
-    if (value.id !== undefined) {
-      if (ids.has(value.id)) {
-        duplicateIds.push(index);
-      }
-      ids.add(value.id);
+  answers.forEach((answer, index) => {
+    if (answerIds.has(answer.id)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Client answer IDs must be unique',
+        path: [index, 'id'],
+      });
     }
-
-    if (questionIds.has(value.questionId)) {
-      duplicateQuestionIds.push(index);
-    }
-    questionIds.add(value.questionId);
+    answerIds.add(answer.id);
   });
-
-  return { duplicateIds, duplicateQuestionIds };
 };
 
-const addDuplicateIssues = (
-  values: readonly { id?: string; questionId: string }[],
-  path: 'answers' | 'answerHistory' | 'previousAnswers',
-  context: z.RefinementCtx,
-  checkQuestionIds = true,
-) => {
-  const { duplicateIds, duplicateQuestionIds } = findDuplicateIndices(values);
+export const clientAnswerHistorySchema = z
+  .array(clientAnswerRecordSchema)
+  .max(MAX_CLARIFICATION_HISTORY)
+  .superRefine(addDuplicateAnswerIdIssues);
 
-  duplicateIds.forEach((index) =>
-    context.addIssue({
-      code: 'custom',
-      message: 'Client answer IDs must be unique',
-      path: [path, index, 'id'],
-    }),
-  );
-  if (checkQuestionIds) {
-    duplicateQuestionIds.forEach((index) =>
+const addDuplicateQuestionIssues = (
+  answers: readonly z.infer<typeof clarificationAnswerSchema>[],
+  context: z.RefinementCtx,
+): void => {
+  const questionIds = new Set<string>();
+
+  answers.forEach((answer, index) => {
+    if (questionIds.has(answer.questionId)) {
       context.addIssue({
         code: 'custom',
         message: 'Each clarification question may be answered only once',
-        path: [path, index, 'questionId'],
-      }),
-    );
-  }
+        path: ['answers', index, 'questionId'],
+      });
+    }
+    questionIds.add(answer.questionId);
+  });
 };
 
 export const clarifyRequestSchema = z
@@ -103,9 +93,7 @@ export const clarifyRequestSchema = z
     language: contentLanguageSchema.default('english'),
     originalRequest: clientRequestSchema,
     previousAnalysis: analyzeResponseSchema,
-    previousAnswers: z
-      .array(clientAnswerRecordSchema)
-      .max(MAX_CLARIFICATION_HISTORY),
+    previousAnswers: clientAnswerHistorySchema,
     answers: z
       .array(clarificationAnswerSchema)
       .min(1)
@@ -129,13 +117,7 @@ export const clarifyRequestSchema = z
       });
     }
 
-    addDuplicateIssues(
-      request.previousAnswers,
-      'previousAnswers',
-      context,
-      false,
-    );
-    addDuplicateIssues(request.answers, 'answers', context);
+    addDuplicateQuestionIssues(request.answers, context);
 
     const unresolvedQuestionIds = new Set(
       request.previousAnalysis.clarificationQuestions.map(({ id }) => id),
@@ -184,14 +166,9 @@ export const clarifyRequestSchema = z
 export const clarifyResponseSchema = z
   .object({
     analysis: analyzeResponseSchema,
-    answerHistory: z
-      .array(clientAnswerRecordSchema)
-      .max(MAX_CLARIFICATION_HISTORY),
+    answerHistory: clientAnswerHistorySchema,
   })
-  .strict()
-  .superRefine((response, context) => {
-    addDuplicateIssues(response.answerHistory, 'answerHistory', context, false);
-  });
+  .strict();
 
 export type ClarificationAnswer = z.infer<typeof clarificationAnswerSchema>;
 export type ClientAnswerRecord = z.infer<typeof clientAnswerRecordSchema>;

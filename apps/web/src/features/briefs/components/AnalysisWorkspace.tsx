@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import type {
   AnalyzeResponse,
-  ClarificationAnswer,
+  InterviewSnapshot,
 } from '../../../lib/briefs-api';
 import type { ContentLanguage } from '../../../lib/language';
 import type { Theme } from '../../../lib/theme';
@@ -15,9 +15,15 @@ import { RequirementsPanel } from './RequirementsPanel';
 type AnalysisWorkspaceProps = {
   analysis: AnalyzeResponse;
   clarificationError: string | null;
+  interviewSnapshot: InterviewSnapshot | null;
   isClarifying: boolean;
   language: ContentLanguage;
-  onClarify: (answers: ClarificationAnswer[]) => Promise<boolean>;
+  onInterviewAccept: () => Promise<boolean>;
+  onInterviewAnswer: (answer: string) => Promise<boolean>;
+  onInterviewFinish: () => Promise<boolean>;
+  onInterviewResume: () => Promise<boolean>;
+  onInterviewSkip: () => Promise<boolean>;
+  onInterviewStart: () => Promise<boolean>;
   onLanguageChange: (language: ContentLanguage) => void;
   onStartNew: () => void;
   onThemeToggle: () => void;
@@ -27,9 +33,15 @@ type AnalysisWorkspaceProps = {
 export function AnalysisWorkspace({
   analysis,
   clarificationError,
+  interviewSnapshot,
   isClarifying,
   language,
-  onClarify,
+  onInterviewAccept,
+  onInterviewAnswer,
+  onInterviewFinish,
+  onInterviewResume,
+  onInterviewSkip,
+  onInterviewStart,
   onLanguageChange,
   onStartNew,
   onThemeToggle,
@@ -67,9 +79,15 @@ export function AnalysisWorkspace({
           analysis={analysis}
           clarificationError={clarificationError}
           editor={editor}
+          interviewSnapshot={interviewSnapshot}
           isClarifying={isClarifying}
           language={language}
-          onClarify={onClarify}
+          onInterviewAccept={onInterviewAccept}
+          onInterviewAnswer={onInterviewAnswer}
+          onInterviewFinish={onInterviewFinish}
+          onInterviewResume={onInterviewResume}
+          onInterviewSkip={onInterviewSkip}
+          onInterviewStart={onInterviewStart}
         />
         <RequirementsPanel
           contentLanguage={analysis.language}

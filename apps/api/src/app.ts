@@ -11,6 +11,7 @@ import {
   createHttpSecurityMiddleware,
 } from './middleware/security.middleware.js';
 import {
+  advanceInterviewHandler,
   analyzeBriefHandler,
   clarifyBriefHandler,
 } from './modules/briefs/briefs.controller.js';
@@ -20,6 +21,16 @@ export const createApp = (configuration: ServerEnvironment = env) => {
   const parseJsonBody = express.json({
     limit: configuration.requestBodyLimitBytes,
   });
+  const analysisRateLimiter = createEndpointRateLimiter(
+    'analysis',
+    configuration.rateLimitWindowMs,
+    configuration.analyzeRateLimitMax,
+  );
+  const clarificationRateLimiter = createEndpointRateLimiter(
+    'clarification',
+    configuration.rateLimitWindowMs,
+    configuration.clarifyRateLimitMax,
+  );
 
   app.disable('x-powered-by');
   app.set(
@@ -36,23 +47,21 @@ export const createApp = (configuration: ServerEnvironment = env) => {
 
   app.post(
     '/api/briefs/analyze',
-    createEndpointRateLimiter(
-      'analysis',
-      configuration.rateLimitWindowMs,
-      configuration.analyzeRateLimitMax,
-    ),
+    analysisRateLimiter,
     parseJsonBody,
     analyzeBriefHandler,
   );
   app.post(
     '/api/briefs/clarify',
-    createEndpointRateLimiter(
-      'clarification',
-      configuration.rateLimitWindowMs,
-      configuration.clarifyRateLimitMax,
-    ),
+    clarificationRateLimiter,
     parseJsonBody,
     clarifyBriefHandler,
+  );
+  app.post(
+    '/api/briefs/interview/next',
+    clarificationRateLimiter,
+    parseJsonBody,
+    advanceInterviewHandler,
   );
 
   app.use('/api', notFoundHandler);

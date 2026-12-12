@@ -16,6 +16,14 @@ import {
   type ClarifyResponse,
   type ClientAnswerRecord,
 } from '../../../api/src/contracts/http/clarify.js';
+import {
+  interviewNextRequestSchema,
+  interviewNextResponseSchema,
+  type InterviewAction,
+  type InterviewNextRequest,
+  type InterviewNextResponse,
+  type InterviewSnapshot,
+} from '../../../api/src/contracts/http/interview.js';
 
 export { MAX_CLIENT_ANSWER_LENGTH, MAX_REQUEST_LENGTH, TO_BE_CONFIRMED };
 export type { AnalyzeResponse };
@@ -25,6 +33,12 @@ export type {
   ClarifyRequest,
   ClarifyResponse,
   ClientAnswerRecord,
+};
+export type {
+  InterviewAction,
+  InterviewNextRequest,
+  InterviewNextResponse,
+  InterviewSnapshot,
 };
 export type Requirement = AnalyzeResponse['requirements'][number];
 export type ProjectBrief = AnalyzeResponse['brief'];
@@ -38,8 +52,10 @@ export type BriefsApiErrorKind =
   | 'network'
   | 'provider-rate-limit'
   | 'rate-limit'
+  | 'revision-conflict'
   | 'request-too-long'
   | 'server'
+  | 'interview-state'
   | 'timeout';
 
 export class BriefsApiError extends Error {
@@ -112,6 +128,21 @@ const errorForResponse = (
 
     if (apiError.data.error.code === 'UPSTREAM_UNAVAILABLE') {
       return new BriefsApiError('server', apiError.data.error.message);
+    }
+
+    if (apiError.data.error.code === 'INTERVIEW_ANSWER_NOT_APPLIED') {
+      return new BriefsApiError('interview-state', apiError.data.error.message);
+    }
+
+    if (apiError.data.error.code === 'INTERVIEW_REVISION_CONFLICT') {
+      return new BriefsApiError(
+        'revision-conflict',
+        apiError.data.error.message,
+      );
+    }
+
+    if (apiError.data.error.code === 'INVALID_INTERVIEW_TRANSITION') {
+      return new BriefsApiError('interview-state', apiError.data.error.message);
     }
   }
 
@@ -242,6 +273,54 @@ export const clarifyBrief = async (
     throw new BriefsApiError(
       'invalid-response',
       'The server returned an unexpected clarification response. Your draft and answers are unchanged.',
+    );
+  }
+
+  return result.data;
+};
+
+export const advanceInterview = async (
+  request: InterviewNextRequest,
+  signal?: AbortSignal,
+): Promise<InterviewNextResponse> => {
+  const validatedRequest = interviewNextRequestSchema.safeParse(request);
+  if (!validatedRequest.success) {
+    throw new BriefsApiError(
+      'invalid-request',
+      'The interview request is invalid.',
+    );
+  }
+
+  let response: Response;
+
+  try {
+    response = await fetch(`${apiBaseUrl}/api/briefs/interview/next`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(validatedRequest.data),
+      signal: signal ?? null,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
+
+    throw new BriefsApiError(
+      'network',
+      'BriefReady could not reach the server. Your interview is unchanged.',
+    );
+  }
+
+  const body = await responseBody(response);
+  if (!response.ok) {
+    throw errorForResponse(response, body, 'clarification');
+  }
+
+  const result = interviewNextResponseSchema.safeParse(body);
+  if (!result.success) {
+    throw new BriefsApiError(
+      'invalid-response',
+      'The server returned an unexpected interview response. Your interview is unchanged.',
     );
   }
 
