@@ -3,12 +3,14 @@ import { useState } from 'react';
 import type {
   AnalyzeResponse,
   InterviewSnapshot,
+  ReadinessAssessment,
   ScopeNegotiation,
 } from '../../../lib/briefs-api';
 import type { ContentLanguage } from '../../../lib/language';
 import type { Theme } from '../../../lib/theme';
 import { useEditableAnalysis } from '../useEditableAnalysis';
 import type { ScopePriorityAssignments } from '../output-formatters';
+import type { EditableAcceptanceCriterion } from '../readiness-state';
 import { BriefReadyHeader } from './BriefReadyHeader';
 import { DiscardChangesDialog } from './DiscardChangesDialog';
 import { OutputEditor } from './OutputEditor';
@@ -19,6 +21,8 @@ type AnalysisWorkspaceProps = {
   clarificationError: string | null;
   interviewSnapshot: InterviewSnapshot | null;
   isApplyingScope: boolean;
+  isApprovingReadiness: boolean;
+  isAssessingReadiness: boolean;
   isClarifying: boolean;
   isNegotiatingScope: boolean;
   language: ContentLanguage;
@@ -32,10 +36,17 @@ type AnalysisWorkspaceProps = {
     proposalId: string,
     priorities: ScopePriorityAssignments,
   ) => Promise<boolean>;
+  onApproveReadiness: () => Promise<boolean>;
+  onGenerateReadiness: () => Promise<boolean>;
   onGenerateScopeOptions: () => Promise<boolean>;
   onLanguageChange: (language: ContentLanguage) => void;
   onStartNew: () => void;
   onThemeToggle: () => void;
+  onUpdateReadinessCriterion: (criterionId: string, statement: string) => void;
+  readinessAssessment: ReadinessAssessment | null;
+  readinessCriteria: readonly EditableAcceptanceCriterion[];
+  readinessError: string | null;
+  hasReadinessEdits: boolean;
   scopeNegotiation: ScopeNegotiation | null;
   scopeNegotiationError: string | null;
   theme: Theme;
@@ -46,6 +57,8 @@ export function AnalysisWorkspace({
   clarificationError,
   interviewSnapshot,
   isApplyingScope,
+  isApprovingReadiness,
+  isAssessingReadiness,
   isClarifying,
   isNegotiatingScope,
   language,
@@ -56,10 +69,17 @@ export function AnalysisWorkspace({
   onInterviewSkip,
   onInterviewStart,
   onApproveScope,
+  onApproveReadiness,
+  onGenerateReadiness,
   onGenerateScopeOptions,
   onLanguageChange,
   onStartNew,
   onThemeToggle,
+  onUpdateReadinessCriterion,
+  readinessAssessment,
+  readinessCriteria,
+  readinessError,
+  hasReadinessEdits,
   scopeNegotiation,
   scopeNegotiationError,
   theme,
@@ -98,10 +118,14 @@ export function AnalysisWorkspace({
           editor={editor}
           interviewSnapshot={interviewSnapshot}
           isApplyingScope={isApplyingScope}
+          isApprovingReadiness={isApprovingReadiness}
+          isAssessingReadiness={isAssessingReadiness}
           isClarifying={isClarifying}
           isNegotiatingScope={isNegotiatingScope}
           language={language}
           onApproveScope={onApproveScope}
+          onApproveReadiness={onApproveReadiness}
+          onGenerateReadiness={onGenerateReadiness}
           onGenerateScopeOptions={onGenerateScopeOptions}
           onInterviewAccept={onInterviewAccept}
           onInterviewAnswer={onInterviewAnswer}
@@ -109,6 +133,11 @@ export function AnalysisWorkspace({
           onInterviewResume={onInterviewResume}
           onInterviewSkip={onInterviewSkip}
           onInterviewStart={onInterviewStart}
+          onUpdateReadinessCriterion={onUpdateReadinessCriterion}
+          readinessAssessment={readinessAssessment}
+          readinessCriteria={readinessCriteria}
+          readinessError={readinessError}
+          hasReadinessEdits={hasReadinessEdits}
           scopeNegotiation={scopeNegotiation}
           scopeNegotiationError={scopeNegotiationError}
         />

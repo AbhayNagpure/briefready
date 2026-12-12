@@ -3,6 +3,8 @@ import type {
   ClarificationQuestion,
   Deliverable,
   ProjectBrief,
+  ReadinessAssessment,
+  ReadinessApprovalRequest,
   ScopeNegotiation,
 } from '../../lib/briefs-api';
 import { TO_BE_CONFIRMED } from '../../lib/briefs-api';
@@ -210,6 +212,37 @@ const negotiationDocumentCopy = {
     status: 'Status: Client Approval ka Wait Hai',
     closing:
       'Please scope check karke confirm karein ki hum proceed kar sakte hain.',
+  },
+} as const;
+
+const acceptanceDocumentCopy = {
+  english: {
+    title: 'Project Acceptance Checklist',
+    status: 'Status',
+    statuses: {
+      blocked: 'Blocked — important decisions are still open',
+      needs_acceptance_review: 'Acceptance criteria need approval',
+      ready_to_start: 'Ready to start',
+    },
+    criteria: 'Acceptance Criteria',
+    blockers: 'Blocking Decisions',
+    otherDecisions: 'Other Open Decisions',
+    noCriteria: 'No acceptance criteria are available yet.',
+    note: 'This checklist records agreed completion checks. It is not a delivery or feasibility guarantee.',
+  },
+  hinglish: {
+    title: 'Project Acceptance Checklist',
+    status: 'Status',
+    statuses: {
+      blocked: 'Blocked — zaroori decisions abhi open hain',
+      needs_acceptance_review: 'Acceptance criteria approve karne hain',
+      ready_to_start: 'Start karne ke liye ready',
+    },
+    criteria: 'Acceptance Criteria',
+    blockers: 'Blocking Decisions',
+    otherDecisions: 'Baaki Open Decisions',
+    noCriteria: 'Abhi acceptance criteria available nahi hain.',
+    note: 'Yeh checklist agreed completion checks record karti hai. Yeh delivery ya feasibility guarantee nahi hai.',
   },
 } as const;
 
@@ -607,4 +640,93 @@ export const formatScopeProposalForCopy = (
     copy.status,
     copy.closing,
   ].join('\n\n');
+};
+
+export const formatAcceptanceChecklistForCopy = (
+  analysis: AnalyzeResponse,
+  assessment: ReadinessAssessment,
+  criteria: readonly ReadinessApprovalRequest['criteria'][number][],
+  language: ContentLanguage = 'english',
+  deliverables: readonly Pick<
+    EditableDeliverable,
+    'description' | 'id' | 'name' | 'requirementIds'
+  >[] = analysis.deliverables,
+  criteriaApproved = assessment.acceptanceCriteriaApproved,
+): string => {
+  const copy = acceptanceDocumentCopy[language];
+  const priorities = new Map(
+    analysis.scopeOverlay?.priorities.map(({ priority, requirementId }) => [
+      requirementId,
+      priority,
+    ]) ?? [],
+  );
+  const inScopeDeliverables = deliverables.filter(
+    (deliverable) =>
+      !(
+        deliverable.requirementIds.length > 0 &&
+        deliverable.requirementIds.every(
+          (requirementId) => priorities.get(requirementId) === 'deferred',
+        )
+      ),
+  );
+  const criteriaByDeliverable = new Map<string, string[]>();
+  criteria.forEach(({ deliverableId, statement }) => {
+    const values = criteriaByDeliverable.get(deliverableId) ?? [];
+    values.push(cleanText(statement));
+    criteriaByDeliverable.set(deliverableId, values);
+  });
+  const deliverableSections = inScopeDeliverables.flatMap(
+    (deliverable, index) => {
+      const statements = criteriaByDeliverable.get(deliverable.id) ?? [];
+      if (statements.length === 0) {
+        return [];
+      }
+
+      return [
+        `${index + 1}. ${cleanText(deliverable.name)}\n${statements
+          .map((statement) => `   [ ] ${statement}`)
+          .join('\n')}`,
+      ];
+    },
+  );
+  const requirementById = new Map(
+    analysis.requirements.map((requirement) => [requirement.id, requirement]),
+  );
+  const openDecisionLines = (
+    classification: ReadinessAssessment['unresolvedDecisions'][number]['classification'],
+  ) =>
+    assessment.unresolvedDecisions.flatMap((decision) => {
+      const requirement = requirementById.get(decision.requirementId);
+      return decision.classification === classification &&
+        requirement !== undefined
+        ? [`- ${cleanText(requirement.label)}: ${cleanText(requirement.value)}`]
+        : [];
+    });
+  const blockers = openDecisionLines('blocking');
+  const nonBlocking = openDecisionLines('non_blocking');
+  const status =
+    blockers.length > 0
+      ? 'blocked'
+      : criteriaApproved
+        ? 'ready_to_start'
+        : 'needs_acceptance_review';
+  const sections = [
+    copy.title,
+    `${copy.status}: ${copy.statuses[status]}`,
+    `${copy.criteria}\n${
+      deliverableSections.length === 0
+        ? copy.noCriteria
+        : deliverableSections.join('\n\n')
+    }`,
+  ];
+
+  if (blockers.length > 0) {
+    sections.push(`${copy.blockers}\n${blockers.join('\n')}`);
+  }
+  if (nonBlocking.length > 0) {
+    sections.push(`${copy.otherDecisions}\n${nonBlocking.join('\n')}`);
+  }
+  sections.push(copy.note);
+
+  return sections.join('\n\n');
 };

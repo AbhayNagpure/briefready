@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   advanceInterview,
   analyzeBrief,
+  approveAcceptanceCriteria,
   applyScopeProposal,
+  assessProjectReadiness,
   BriefsApiError,
   clarifyBrief,
   MAX_REQUEST_LENGTH,
@@ -125,6 +127,20 @@ const scopeNegotiation = {
       ],
     },
   ],
+};
+
+const readinessAssessment = {
+  analysisFingerprint: '2'.repeat(64),
+  status: 'needs_acceptance_review' as const,
+  unresolvedDecisions: [],
+  acceptanceCriteria: [
+    {
+      id: 'acceptance-1-1',
+      deliverableId: 'deliverable-1',
+      statement: 'The portfolio site opens successfully.',
+    },
+  ],
+  acceptanceCriteriaApproved: false,
 };
 
 describe('analyzeBrief', () => {
@@ -601,6 +617,116 @@ describe('scope negotiation API', () => {
     });
     await expect(negotiateScope(scopeAnalysis)).resolves.toEqual(
       scopeNegotiation,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(
+      fetchMock.mock.calls[1]?.[1]?.body,
+    );
+  });
+});
+
+describe('project readiness API', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('generates a validated readiness assessment', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse(readinessAssessment));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(assessProjectReadiness(scopeAnalysis)).resolves.toEqual(
+      readinessAssessment,
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
+      analysis: scopeAnalysis,
+    });
+  });
+
+  it('approves edited criteria explicitly', async () => {
+    const editedCriteria = readinessAssessment.acceptanceCriteria.map(
+      (criterion) => ({
+        ...criterion,
+        statement: 'The portfolio site opens in a supported browser.',
+      }),
+    );
+    const approvedAnalysis: AnalyzeResponse = {
+      ...scopeAnalysis,
+      readinessOverlay: {
+        analysisFingerprint: readinessAssessment.analysisFingerprint,
+        criteria: editedCriteria,
+      },
+    };
+    const approvedAssessment = {
+      ...readinessAssessment,
+      status: 'ready_to_start' as const,
+      acceptanceCriteria: editedCriteria,
+      acceptanceCriteriaApproved: true,
+    };
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        analysis: approvedAnalysis,
+        assessment: approvedAssessment,
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      approveAcceptanceCriteria({
+        analysis: scopeAnalysis,
+        assessment: readinessAssessment,
+        criteria: editedCriteria,
+        action: { type: 'approve' },
+      }),
+    ).resolves.toEqual({
+      analysis: approvedAnalysis,
+      assessment: approvedAssessment,
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('maps stale approval to a recoverable readiness error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(
+        jsonResponse(
+          {
+            error: {
+              code: 'READINESS_ASSESSMENT_STALE',
+              message: 'Check readiness again.',
+            },
+          },
+          409,
+        ),
+      ),
+    );
+
+    await expect(
+      approveAcceptanceCriteria({
+        analysis: scopeAnalysis,
+        assessment: readinessAssessment,
+        criteria: readinessAssessment.acceptanceCriteria,
+        action: { type: 'approve' },
+      }),
+    ).rejects.toMatchObject({
+      kind: 'stale-readiness',
+      message: 'Check readiness again.',
+    } satisfies Partial<BriefsApiError>);
+  });
+
+  it('retries with unchanged analysis after a network failure', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(jsonResponse(readinessAssessment));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(assessProjectReadiness(scopeAnalysis)).rejects.toMatchObject({
+      kind: 'network',
+    });
+    await expect(assessProjectReadiness(scopeAnalysis)).resolves.toEqual(
+      readinessAssessment,
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(

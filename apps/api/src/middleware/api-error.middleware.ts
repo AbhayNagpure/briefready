@@ -4,6 +4,7 @@ import type { ApiErrorResponse } from '../contracts/http/errors.js';
 import { GroqIntegrationError } from '../integrations/groq.js';
 import { InterviewTransitionError } from '../modules/briefs/interview.service.js';
 import { StaleScopeProposalError } from '../modules/briefs/scope-negotiation.service.js';
+import { StaleReadinessAssessmentError } from '../modules/briefs/readiness.service.js';
 
 type ValidationDetails = NonNullable<ApiErrorResponse['error']['details']>;
 
@@ -188,6 +189,17 @@ export const apiErrorHandler: ErrorRequestHandler = (
         code: 'SCOPE_PROPOSAL_STALE',
         message:
           'The project changed after these scope options were created. Create new options and try again.',
+      },
+    });
+    return;
+  }
+
+  if (error instanceof StaleReadinessAssessmentError) {
+    sendError(response, 409, {
+      error: {
+        code: 'READINESS_ASSESSMENT_STALE',
+        message:
+          'The project changed after this readiness check. Create a new assessment and try again.',
       },
     });
     return;

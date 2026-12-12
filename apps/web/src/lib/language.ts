@@ -114,6 +114,7 @@ const english = {
     deliverables: 'Work list',
     questions: 'Questions',
     scopePlan: 'Scope plan',
+    readiness: 'Readiness',
     ready: 'Ready',
     unclear: 'Needs an answer',
     missing: 'Not shared',
@@ -219,6 +220,40 @@ const english = {
       'This priority plan is approved. The original client requirements and evidence are unchanged.',
     refresh: 'Create new options',
   },
+  readiness: {
+    title: 'Project readiness',
+    description:
+      'Review open decisions and agree how each in-scope work item will be accepted.',
+    check: 'Check readiness',
+    checking: 'Checking readiness',
+    retry: 'Try again',
+    blocked: 'Blocked',
+    needsReview: 'Needs criteria approval',
+    ready: 'Ready to start',
+    blocking: 'Resolve before starting',
+    nonBlocking: 'Can be decided later',
+    noBlocking: 'No blocking decisions.',
+    noNonBlocking: 'No other open decisions.',
+    blockingReason: 'This decision can change the work or delivery plan.',
+    nonBlockingReason: 'This can stay open without stopping the agreed work.',
+    resolve: 'Answer questions',
+    criteria: 'Acceptance criteria',
+    criterion: (index: number) => `Acceptance criterion ${index}`,
+    noCriteria: 'No in-scope acceptance criteria are available yet.',
+    approve: 'Approve criteria',
+    confirmApproval: 'Approve these acceptance criteria?',
+    confirmApprovalDescription:
+      'Confirm that these checks clearly describe when each work item is accepted.',
+    cancel: 'Cancel',
+    confirm: 'Approve criteria',
+    approving: 'Approving',
+    approved: 'Criteria approved',
+    approvedWithBlockers:
+      'The criteria are approved, but the project remains blocked until the open decisions are resolved.',
+    copyChecklist: 'Copy acceptance checklist',
+    copiedChecklist: 'Checklist copied',
+    copyFailed: 'Copy did not work. Please try again.',
+  },
   dialog: {
     title: 'Start a new brief?',
     description:
@@ -239,6 +274,8 @@ const english = {
       'request-too-long':
         'Request is too long. Keep it within 30,000 characters.',
       server: 'The service is busy. Your request is safe. Try again soon.',
+      'stale-readiness':
+        'The readiness check is out of date. Create a new one.',
       'stale-scope': 'The scope options are out of date. Create them again.',
       'interview-state':
         'The request could not be continued. Please try again.',
@@ -257,6 +294,8 @@ const english = {
       'request-too-long':
         'Original request is too long. Keep it within 30,000 characters.',
       server: 'The service is busy. Your draft and answers are safe.',
+      'stale-readiness':
+        'The readiness check is out of date. Create a new one.',
       'stale-scope': 'The scope options are out of date. Create them again.',
       'interview-state':
         'No more questions can be opened from this point. Review your current brief.',
@@ -274,13 +313,34 @@ const english = {
       'revision-conflict': 'The brief changed. Create new scope options.',
       'request-too-long': 'The original request is too long.',
       server: 'Scope options are unavailable right now. Try again soon.',
+      'stale-readiness':
+        'The readiness check is out of date. Create a new one.',
       'stale-scope': 'The brief changed. Create new scope options.',
+      'interview-state': 'Finish the current brief update and try again.',
+      timeout: 'The AI service took too long. Try again.',
+    },
+    readiness: {
+      'invalid-request': 'The current brief cannot be checked yet.',
+      'invalid-response':
+        'The readiness result could not be read. Your edits are unchanged.',
+      network: 'Could not reach the server. Your criteria are unchanged.',
+      'provider-rate-limit':
+        'The AI service is busy. Wait a moment and try again.',
+      'rate-limit': 'Too many requests. Wait a moment and try again.',
+      'revision-conflict': 'The brief changed. Check readiness again.',
+      'request-too-long': 'The original request is too long.',
+      server: 'Readiness is unavailable right now. Try again soon.',
+      'stale-readiness':
+        'This readiness check is out of date. Check readiness again.',
+      'stale-scope': 'The agreed scope changed. Check readiness again.',
       'interview-state': 'Finish the current brief update and try again.',
       timeout: 'The AI service took too long. Try again.',
     },
     unknownAnalysis: 'Could not check this request. Please try again.',
     unknownClarification: 'Could not update the brief. Your draft is safe.',
     unknownNegotiation: 'Could not update the scope. Your brief is unchanged.',
+    unknownReadiness:
+      'Could not update readiness. Your criteria are unchanged.',
   },
   briefFields: {
     groups: ['Project', 'Work', 'Delivery'],
@@ -375,6 +435,7 @@ const hinglish = {
     deliverables: 'Kaam ki list',
     questions: 'Questions',
     scopePlan: 'Scope plan',
+    readiness: 'Readiness',
     ready: 'Ready',
     unclear: 'Answer chahiye',
     missing: 'Nahi bataya',
@@ -481,6 +542,40 @@ const hinglish = {
       'Yeh priority plan approve ho gaya hai. Original client requirements aur evidence nahi badle hain.',
     refresh: 'Naye options banayein',
   },
+  readiness: {
+    title: 'Project readiness',
+    description:
+      'Open decisions check karein aur har in-scope work item ke acceptance checks agree karein.',
+    check: 'Readiness check karein',
+    checking: 'Readiness check ho rahi hai',
+    retry: 'Phir try karein',
+    blocked: 'Blocked',
+    needsReview: 'Criteria approval chahiye',
+    ready: 'Start karne ke liye ready',
+    blocking: 'Start se pehle resolve karein',
+    nonBlocking: 'Baad mein decide kar sakte hain',
+    noBlocking: 'Koi blocking decision nahi hai.',
+    noNonBlocking: 'Koi aur open decision nahi hai.',
+    blockingReason: 'Yeh decision kaam ya delivery plan badal sakta hai.',
+    nonBlockingReason: 'Agreed kaam roke bina yeh decision open reh sakta hai.',
+    resolve: 'Questions ka answer dein',
+    criteria: 'Acceptance criteria',
+    criterion: (index: number) => `Acceptance criterion ${index}`,
+    noCriteria: 'Abhi koi in-scope acceptance criteria available nahi hain.',
+    approve: 'Criteria approve karein',
+    confirmApproval: 'Yeh acceptance criteria approve karein?',
+    confirmApprovalDescription:
+      'Confirm karein ki har work item accept hone ke checks clear hain.',
+    cancel: 'Cancel',
+    confirm: 'Criteria approve karein',
+    approving: 'Approve ho raha hai',
+    approved: 'Criteria approve ho gaye',
+    approvedWithBlockers:
+      'Criteria approve ho gaye hain, lekin open decisions resolve hone tak project blocked rahega.',
+    copyChecklist: 'Acceptance checklist copy karein',
+    copiedChecklist: 'Checklist copy ho gayi',
+    copyFailed: 'Copy nahi hua. Phir try karein.',
+  },
   dialog: {
     title: 'Naya brief shuru karein?',
     description:
@@ -501,6 +596,8 @@ const hinglish = {
       'request-too-long':
         'Request bahut lambi hai. Ise 30,000 characters tak rakhein.',
       server: 'Service busy hai. Aapki request safe hai. Phir try karein.',
+      'stale-readiness':
+        'Readiness check purana ho gaya hai. Naya check banayein.',
       'stale-scope':
         'Scope options purane ho gaye hain. Naye options banayein.',
       'interview-state': 'Request continue nahi hui. Phir try karein.',
@@ -519,6 +616,8 @@ const hinglish = {
       'request-too-long':
         'Original request bahut lambi hai. Ise 30,000 characters tak rakhein.',
       server: 'Service busy hai. Aapka draft aur answers safe hain.',
+      'stale-readiness':
+        'Readiness check purana ho gaya hai. Naya check banayein.',
       'stale-scope':
         'Scope options purane ho gaye hain. Naye options banayein.',
       'interview-state':
@@ -536,13 +635,34 @@ const hinglish = {
       'revision-conflict': 'Brief badal gaya hai. Naye scope options banayein.',
       'request-too-long': 'Original request bahut lambi hai.',
       server: 'Scope options abhi available nahi hain. Phir try karein.',
+      'stale-readiness':
+        'Readiness check purana ho gaya hai. Naya check banayein.',
       'stale-scope': 'Brief badal gaya hai. Naye scope options banayein.',
+      'interview-state': 'Current brief update complete karke phir try karein.',
+      timeout: 'AI service ne zyada time liya. Phir try karein.',
+    },
+    readiness: {
+      'invalid-request': 'Current brief abhi check nahi ho sakta.',
+      'invalid-response':
+        'Readiness result read nahi hua. Aapke edits nahi badle hain.',
+      network: 'Server nahi mila. Aapke criteria nahi badle hain.',
+      'provider-rate-limit': 'AI service busy hai. Thodi der baad try karein.',
+      'rate-limit': 'Bahut requests aa gayi hain. Thodi der baad try karein.',
+      'revision-conflict': 'Brief badal gaya hai. Readiness phir check karein.',
+      'request-too-long': 'Original request bahut lambi hai.',
+      server: 'Readiness abhi available nahi hai. Phir try karein.',
+      'stale-readiness':
+        'Yeh readiness check purana hai. Readiness phir check karein.',
+      'stale-scope':
+        'Agreed scope badal gaya hai. Readiness phir check karein.',
       'interview-state': 'Current brief update complete karke phir try karein.',
       timeout: 'AI service ne zyada time liya. Phir try karein.',
     },
     unknownAnalysis: 'Request check nahi hui. Phir try karein.',
     unknownClarification: 'Brief update nahi hua. Aapka draft safe hai.',
     unknownNegotiation: 'Scope update nahi hua. Aapka brief nahi badla.',
+    unknownReadiness:
+      'Readiness update nahi hui. Aapke criteria nahi badle hain.',
   },
   briefFields: {
     groups: ['Project', 'Kaam', 'Delivery'],

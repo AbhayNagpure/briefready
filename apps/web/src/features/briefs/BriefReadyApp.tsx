@@ -40,25 +40,34 @@ export function BriefReadyApp() {
     acceptInterview,
     analysis,
     analyze,
+    approveReadiness,
     approveScopeOption,
     answerInterviewQuestion,
     clarificationError,
     error,
     finishInterview,
     interviewSnapshot,
+    hasReadinessEdits,
     isApplyingScope,
+    isApprovingReadiness,
+    isAssessingReadiness,
     isLoading,
     isClarifying,
     isNegotiatingScope,
     request,
+    readinessAssessment,
+    readinessCriteria,
+    readinessError,
     resumeInterview,
     scopeNegotiation,
     scopeNegotiationError,
     generateScopeOptions,
+    generateReadiness,
     skipInterviewQuestion,
     startInterview,
     startNewBrief,
     updateRequest,
+    updateReadinessCriterion,
   } = useBriefAnalysis(language);
 
   useLayoutEffect(() => {
@@ -94,6 +103,8 @@ export function BriefReadyApp() {
         clarificationError={clarificationError}
         interviewSnapshot={interviewSnapshot}
         isApplyingScope={isApplyingScope}
+        isApprovingReadiness={isApprovingReadiness}
+        isAssessingReadiness={isAssessingReadiness}
         isClarifying={isClarifying}
         isNegotiatingScope={isNegotiatingScope}
         language={language}
@@ -104,10 +115,17 @@ export function BriefReadyApp() {
         onInterviewSkip={skipInterviewQuestion}
         onInterviewStart={startInterview}
         onApproveScope={approveScopeOption}
+        onApproveReadiness={approveReadiness}
+        onGenerateReadiness={generateReadiness}
         onGenerateScopeOptions={generateScopeOptions}
         onLanguageChange={changeLanguage}
         onStartNew={handleStartNew}
         onThemeToggle={toggleTheme}
+        onUpdateReadinessCriterion={updateReadinessCriterion}
+        readinessAssessment={readinessAssessment}
+        readinessCriteria={readinessCriteria}
+        readinessError={readinessError}
+        hasReadinessEdits={hasReadinessEdits}
         scopeNegotiation={scopeNegotiation}
         scopeNegotiationError={scopeNegotiationError}
         theme={theme}

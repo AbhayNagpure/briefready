@@ -9,6 +9,7 @@ import {
   ListChecks,
   MessageCircleQuestion,
   Pencil,
+  ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -18,6 +19,7 @@ import { Button } from '../../../components/ui/Button';
 import type {
   AnalyzeResponse,
   InterviewSnapshot,
+  ReadinessAssessment,
   ScopeNegotiation,
 } from '../../../lib/briefs-api';
 import {
@@ -30,15 +32,19 @@ import {
   formatBriefForCopy,
   formatDeliverablesForCopy,
   formatQuestionsForCopy,
+  formatAcceptanceChecklistForCopy,
   formatScopeProposalForCopy,
   type BriefFieldKey,
   type ScopePriorityAssignments,
 } from '../output-formatters';
+import type { EditableAcceptanceCriterion } from '../readiness-state';
 import type { useEditableAnalysis } from '../useEditableAnalysis';
 import { ClarificationFlow } from './ClarificationFlow';
 import { ScopeNegotiationPanel } from './ScopeNegotiationPanel';
+import { ReadinessPanel } from './ReadinessPanel';
 
-type OutputSection = 'brief' | 'deliverables' | 'questions' | 'scope';
+type OutputSection =
+  'brief' | 'deliverables' | 'questions' | 'scope' | 'readiness';
 type CopyStatus = 'copied' | 'error' | 'idle';
 
 const copyText = async (text: string): Promise<void> => {
@@ -70,6 +76,8 @@ type OutputEditorProps = {
   editor: ReturnType<typeof useEditableAnalysis>;
   interviewSnapshot: InterviewSnapshot | null;
   isApplyingScope: boolean;
+  isApprovingReadiness: boolean;
+  isAssessingReadiness: boolean;
   isClarifying: boolean;
   isNegotiatingScope: boolean;
   language: ContentLanguage;
@@ -78,12 +86,19 @@ type OutputEditorProps = {
     priorities: ScopePriorityAssignments,
   ) => Promise<boolean>;
   onGenerateScopeOptions: () => Promise<boolean>;
+  onApproveReadiness: () => Promise<boolean>;
+  onGenerateReadiness: () => Promise<boolean>;
   onInterviewAccept: () => Promise<boolean>;
   onInterviewAnswer: (answer: string) => Promise<boolean>;
   onInterviewFinish: () => Promise<boolean>;
   onInterviewResume: () => Promise<boolean>;
   onInterviewSkip: () => Promise<boolean>;
   onInterviewStart: () => Promise<boolean>;
+  onUpdateReadinessCriterion: (criterionId: string, statement: string) => void;
+  readinessAssessment: ReadinessAssessment | null;
+  readinessCriteria: readonly EditableAcceptanceCriterion[];
+  readinessError: string | null;
+  hasReadinessEdits: boolean;
   scopeNegotiation: ScopeNegotiation | null;
   scopeNegotiationError: string | null;
 };
@@ -174,10 +189,14 @@ export function OutputEditor({
   editor,
   interviewSnapshot,
   isApplyingScope,
+  isApprovingReadiness,
+  isAssessingReadiness,
   isClarifying,
   isNegotiatingScope,
   language,
   onApproveScope,
+  onApproveReadiness,
+  onGenerateReadiness,
   onGenerateScopeOptions,
   onInterviewAccept,
   onInterviewAnswer,
@@ -185,6 +204,11 @@ export function OutputEditor({
   onInterviewResume,
   onInterviewSkip,
   onInterviewStart,
+  onUpdateReadinessCriterion,
+  readinessAssessment,
+  readinessCriteria,
+  readinessError,
+  hasReadinessEdits,
   scopeNegotiation,
   scopeNegotiationError,
 }: OutputEditorProps) {
@@ -201,6 +225,11 @@ export function OutputEditor({
       id: 'scope',
       label: copy.output.scopePlan,
       icon: SlidersHorizontal,
+    },
+    {
+      id: 'readiness',
+      label: copy.output.readiness,
+      icon: ShieldCheck,
     },
   ] as const satisfies ReadonlyArray<{
     id: OutputSection;
@@ -250,6 +279,18 @@ export function OutputEditor({
         return formatQuestionsForCopy(editor.questions, language);
       case 'scope':
         return editor.briefValues.scope;
+      case 'readiness':
+        return readinessAssessment === null
+          ? ''
+          : formatAcceptanceChecklistForCopy(
+              analysis,
+              readinessAssessment,
+              readinessCriteria,
+              language,
+              editor.deliverables,
+              readinessAssessment.acceptanceCriteriaApproved &&
+                !hasReadinessEdits,
+            );
     }
   };
 
@@ -328,6 +369,28 @@ export function OutputEditor({
     priorities: ScopePriorityAssignments,
   ) => onApproveScope(proposalId, priorities);
 
+  const copyAcceptanceChecklist = async (): Promise<boolean> => {
+    if (readinessAssessment === null) {
+      return false;
+    }
+
+    try {
+      await copyText(
+        formatAcceptanceChecklistForCopy(
+          analysis,
+          readinessAssessment,
+          readinessCriteria,
+          language,
+          editor.deliverables,
+          readinessAssessment.acceptanceCriteriaApproved && !hasReadinessEdits,
+        ),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   return (
     <section
       className="min-w-0 rounded-xl border border-border bg-surface lg:col-start-2 lg:row-start-1"
@@ -352,27 +415,29 @@ export function OutputEditor({
                       : copy.output.answerQuestions()}
                   </Button>
                 ) : null}
-                <Button
-                  className="size-11 min-h-11 min-w-11 rounded-lg p-0"
-                  variant="secondary"
-                  aria-label={
-                    copyStatus === 'copied'
-                      ? copy.output.copied
-                      : copy.output.copy
-                  }
-                  title={
-                    copyStatus === 'copied'
-                      ? copy.output.copied
-                      : copy.output.copy
-                  }
-                  onClick={() => void copySection()}
-                >
-                  {copyStatus === 'copied' ? (
-                    <Check aria-hidden="true" />
-                  ) : (
-                    <CopyIcon aria-hidden="true" />
-                  )}
-                </Button>
+                {activeSection === 'readiness' ? null : (
+                  <Button
+                    className="size-11 min-h-11 min-w-11 rounded-lg p-0"
+                    variant="secondary"
+                    aria-label={
+                      copyStatus === 'copied'
+                        ? copy.output.copied
+                        : copy.output.copy
+                    }
+                    title={
+                      copyStatus === 'copied'
+                        ? copy.output.copied
+                        : copy.output.copy
+                    }
+                    onClick={() => void copySection()}
+                  >
+                    {copyStatus === 'copied' ? (
+                      <Check aria-hidden="true" />
+                    ) : (
+                      <CopyIcon aria-hidden="true" />
+                    )}
+                  </Button>
+                )}
               </div>
             ) : null}
           </div>
@@ -820,6 +885,25 @@ export function OutputEditor({
               onAgree={agreeScopeProposal}
               onCopy={copyScopeProposal}
               onGenerate={onGenerateScopeOptions}
+            />
+          ) : null}
+
+          {activeSection === 'readiness' ? (
+            <ReadinessPanel
+              analysis={analysis}
+              assessment={readinessAssessment}
+              criteria={readinessCriteria}
+              deliverables={editor.deliverables}
+              error={readinessError}
+              hasUnapprovedEdits={hasReadinessEdits}
+              isApproving={isApprovingReadiness}
+              isGenerating={isAssessingReadiness}
+              language={language}
+              onApprove={onApproveReadiness}
+              onCopy={copyAcceptanceChecklist}
+              onGenerate={onGenerateReadiness}
+              onResolveBlockers={openClarification}
+              onUpdateCriterion={onUpdateReadinessCriterion}
             />
           ) : null}
         </div>

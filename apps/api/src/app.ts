@@ -13,7 +13,9 @@ import {
 import {
   advanceInterviewHandler,
   analyzeBriefHandler,
+  approveReadinessHandler,
   approveScopeHandler,
+  assessReadinessHandler,
   clarifyBriefHandler,
   negotiateScopeHandler,
 } from './modules/briefs/briefs.controller.js';
@@ -64,6 +66,18 @@ export const createApp = (configuration: ServerEnvironment = env) => {
     clarificationRateLimiter,
     parseJsonBody,
     approveScopeHandler,
+  );
+  app.post(
+    '/api/briefs/readiness',
+    analysisRateLimiter,
+    parseJsonBody,
+    assessReadinessHandler,
+  );
+  app.post(
+    '/api/briefs/readiness/approve',
+    clarificationRateLimiter,
+    parseJsonBody,
+    approveReadinessHandler,
   );
   app.post(
     '/api/briefs/clarify',

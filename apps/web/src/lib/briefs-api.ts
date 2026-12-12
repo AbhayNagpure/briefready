@@ -33,6 +33,15 @@ import {
   type ScopeApprovalResponse,
   type ScopeNegotiation,
 } from '../../../api/src/contracts/http/scope-negotiation.js';
+import {
+  readinessApprovalRequestSchema,
+  readinessApprovalResponseSchema,
+  readinessForAnalysisSchema,
+  readinessRequestSchema,
+  type ReadinessApprovalRequest,
+  type ReadinessApprovalResponse,
+  type ReadinessAssessment,
+} from '../../../api/src/contracts/http/readiness.js';
 
 export { MAX_CLIENT_ANSWER_LENGTH, MAX_REQUEST_LENGTH, TO_BE_CONFIRMED };
 export type { AnalyzeResponse };
@@ -50,6 +59,11 @@ export type {
   InterviewSnapshot,
 };
 export type { ScopeApprovalRequest, ScopeApprovalResponse, ScopeNegotiation };
+export type {
+  ReadinessApprovalRequest,
+  ReadinessApprovalResponse,
+  ReadinessAssessment,
+};
 export type Requirement = AnalyzeResponse['requirements'][number];
 export type ProjectBrief = AnalyzeResponse['brief'];
 export type Deliverable = AnalyzeResponse['deliverables'][number];
@@ -65,6 +79,7 @@ export type BriefsApiErrorKind =
   | 'revision-conflict'
   | 'request-too-long'
   | 'server'
+  | 'stale-readiness'
   | 'stale-scope'
   | 'interview-state'
   | 'timeout';
@@ -158,6 +173,10 @@ const errorForResponse = (
 
     if (apiError.data.error.code === 'SCOPE_PROPOSAL_STALE') {
       return new BriefsApiError('stale-scope', apiError.data.error.message);
+    }
+
+    if (apiError.data.error.code === 'READINESS_ASSESSMENT_STALE') {
+      return new BriefsApiError('stale-readiness', apiError.data.error.message);
     }
   }
 
@@ -435,6 +454,103 @@ export const applyScopeProposal = async (
     throw new BriefsApiError(
       'invalid-response',
       'The server returned an invalid scope update. Your brief is unchanged.',
+    );
+  }
+
+  return result.data;
+};
+
+export const assessProjectReadiness = async (
+  analysis: AnalyzeResponse,
+  signal?: AbortSignal,
+): Promise<ReadinessAssessment> => {
+  const validatedRequest = readinessRequestSchema.safeParse({ analysis });
+  if (!validatedRequest.success) {
+    throw new BriefsApiError(
+      'invalid-request',
+      'The readiness request is invalid.',
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl}/api/briefs/readiness`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(validatedRequest.data),
+      signal: signal ?? null,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
+
+    throw new BriefsApiError(
+      'network',
+      'BriefReady could not reach the server. Your readiness draft is unchanged.',
+    );
+  }
+
+  const body = await responseBody(response);
+  if (!response.ok) {
+    throw errorForResponse(response, body);
+  }
+
+  const result = readinessForAnalysisSchema.safeParse({
+    analysis,
+    assessment: body,
+  });
+  if (!result.success) {
+    throw new BriefsApiError(
+      'invalid-response',
+      'The server returned an invalid readiness assessment. Your draft is unchanged.',
+    );
+  }
+
+  return result.data.assessment;
+};
+
+export const approveAcceptanceCriteria = async (
+  request: ReadinessApprovalRequest,
+  signal?: AbortSignal,
+): Promise<ReadinessApprovalResponse> => {
+  const validatedRequest = readinessApprovalRequestSchema.safeParse(request);
+  if (!validatedRequest.success) {
+    throw new BriefsApiError(
+      'invalid-request',
+      'The acceptance criteria are invalid.',
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl}/api/briefs/readiness/approve`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(validatedRequest.data),
+      signal: signal ?? null,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
+
+    throw new BriefsApiError(
+      'network',
+      'BriefReady could not reach the server. Your criteria are unchanged.',
+    );
+  }
+
+  const body = await responseBody(response);
+  if (!response.ok) {
+    throw errorForResponse(response, body, 'clarification');
+  }
+
+  const result = readinessApprovalResponseSchema.safeParse(body);
+  if (!result.success) {
+    throw new BriefsApiError(
+      'invalid-response',
+      'The server returned an invalid readiness update. Your criteria are unchanged.',
     );
   }
 

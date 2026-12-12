@@ -18,6 +18,7 @@ import {
   detectScopeNegotiationFindings,
 } from './scope-negotiation.service.js';
 import { buildScopeNegotiationSystemPrompt } from './scope-negotiation.prompt.js';
+import { introducesUnsupportedNumericClaims } from './numeric-claim-validation.js';
 
 const rawPotentialConflictSchema = potentialScopeConflictSchema.omit({
   id: true,
@@ -115,13 +116,6 @@ const buildNegotiationContext = (
   });
 };
 
-const normalizedNumericClaims = (value: string): Set<string> =>
-  new Set(
-    [...value.matchAll(/(?:\p{Sc}\s*)?\d[\d,]*(?:\.\d+)?/gu)].map(([match]) =>
-      match.replace(/[\s,]/gu, ''),
-    ),
-  );
-
 const proposalText = (proposal: ScopeNegotiationProposal): string =>
   [
     proposal.title,
@@ -147,15 +141,13 @@ const responseIntroducesNumbers = (
     analysis.brief.budget.value,
     analysis.brief.timeline.value,
   ].join('\n');
-  const allowedClaims = normalizedNumericClaims(knownProjectText);
-  const responseClaims = normalizedNumericClaims(
+  return introducesUnsupportedNumericClaims(
+    knownProjectText,
     [
       ...conflicts.map(({ summary }) => summary),
       ...proposals.map(proposalText),
     ].join('\n'),
   );
-
-  return [...responseClaims].some((claim) => !allowedClaims.has(claim));
 };
 
 const hasValidConflictReferences = (

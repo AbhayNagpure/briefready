@@ -33,6 +33,7 @@ import type {
 import { rawExtractedRequirementSchema } from './requirement-extraction-response.schema.js';
 import { recordAdaptiveDiagnostic } from './adaptive-interview.diagnostics.js';
 import { reconcileApprovedScopeOverlay } from './scope-negotiation.service.js';
+import { reconcileApprovedReadinessOverlay } from './readiness.service.js';
 
 export type ClarificationOptions = {
   adaptiveContext?: AdaptiveExtractionContext;
@@ -830,9 +831,13 @@ export const clarifyBrief = async (
   }
 
   const rebuiltAnalysis = buildStructuredBrief(combined, request.language);
-  const analysis = reconcileApprovedScopeOverlay(
+  const scopeReconciledAnalysis = reconcileApprovedScopeOverlay(
     request.previousAnalysis,
     rebuiltAnalysis,
+  );
+  const analysis = reconcileApprovedReadinessOverlay(
+    request.previousAnalysis,
+    scopeReconciledAnalysis,
   );
 
   return clarifyResponseSchema.parse({ analysis, answerHistory });

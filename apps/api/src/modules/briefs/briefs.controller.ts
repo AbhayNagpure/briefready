@@ -12,6 +12,12 @@ import {
   scopeNegotiationRequestSchema,
   scopeNegotiationResponseSchema,
 } from '../../contracts/http/scope-negotiation.js';
+import {
+  readinessApprovalRequestSchema,
+  readinessApprovalResponseSchema,
+  readinessRequestSchema,
+  readinessResponseSchema,
+} from '../../contracts/http/readiness.js';
 import { RequestValidationError } from '../../middleware/api-error.middleware.js';
 import { analyzeClientRequest } from './analysis.service.js';
 import { clarifyBrief } from './clarification.service.js';
@@ -21,6 +27,8 @@ import {
 } from './interview.service.js';
 import { generateScopeNegotiation } from './scope-negotiation-generation.service.js';
 import { approveScopeProposal } from './scope-negotiation.service.js';
+import { generateReadinessAssessment } from './readiness-generation.service.js';
+import { approveReadinessAssessment } from './readiness.service.js';
 
 const validationDetails = (
   issues: readonly { path: PropertyKey[]; message: string }[],
@@ -168,6 +176,56 @@ export const approveScopeHandler: RequestHandler = (
   try {
     const result = approveScopeProposal(validationResult.data);
     response.status(200).json(scopeApprovalResponseSchema.parse(result));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const assessReadinessHandler: RequestHandler = async (
+  request,
+  response,
+  next,
+) => {
+  const validationResult = readinessRequestSchema.safeParse(request.body);
+
+  if (!validationResult.success) {
+    next(
+      new RequestValidationError(
+        validationDetails(validationResult.error.issues),
+      ),
+    );
+    return;
+  }
+
+  try {
+    const assessment = await generateReadinessAssessment(validationResult.data);
+    response.status(200).json(readinessResponseSchema.parse(assessment));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const approveReadinessHandler: RequestHandler = (
+  request,
+  response,
+  next,
+) => {
+  const validationResult = readinessApprovalRequestSchema.safeParse(
+    request.body,
+  );
+
+  if (!validationResult.success) {
+    next(
+      new RequestValidationError(
+        validationDetails(validationResult.error.issues),
+      ),
+    );
+    return;
+  }
+
+  try {
+    const result = approveReadinessAssessment(validationResult.data);
+    response.status(200).json(readinessApprovalResponseSchema.parse(result));
   } catch (error) {
     next(error);
   }

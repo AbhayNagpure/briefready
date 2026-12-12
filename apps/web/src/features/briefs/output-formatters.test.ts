@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import type {
   AnalyzeResponse,
   ProjectBrief,
+  ReadinessAssessment,
   ScopeNegotiation,
 } from '../../lib/briefs-api';
 import { TO_BE_CONFIRMED } from '../../lib/briefs-api';
 import {
   createEditableBriefValues,
   formatBriefForCopy,
+  formatAcceptanceChecklistForCopy,
   formatDeliverablesForCopy,
   formatQuestionsForCopy,
   formatScopeProposalForCopy,
@@ -38,6 +40,158 @@ const createBrief = (overrides: Partial<ProjectBrief> = {}): ProjectBrief => ({
   budget: missingField,
   successCriteria: missingField,
   ...overrides,
+});
+
+describe('formatAcceptanceChecklistForCopy', () => {
+  const analysis: AnalyzeResponse = {
+    language: 'english',
+    originalRequest: 'Build a store with payments. The audience is open.',
+    brief: createBrief({
+      scope: { status: 'confirmed', value: 'Build a store with payments.' },
+    }),
+    requirements: [
+      {
+        id: 'requirement-store',
+        category: 'scope',
+        label: 'Online store',
+        status: 'confirmed',
+        value: 'Build an online store.',
+        evidence: [
+          {
+            source: 'original_request',
+            excerpt: 'Build a store',
+            startIndex: 0,
+            endIndex: 13,
+          },
+        ],
+      },
+      {
+        id: 'requirement-payment',
+        category: 'functionality',
+        label: 'Payments',
+        status: 'confirmed',
+        value: 'Accept online payments.',
+        evidence: [
+          {
+            source: 'original_request',
+            excerpt: 'payments',
+            startIndex: 19,
+            endIndex: 27,
+          },
+        ],
+      },
+      {
+        id: 'requirement-audience',
+        category: 'target_audience',
+        label: 'Target audience',
+        status: 'unclear',
+        value: 'The audience is open.',
+        evidence: [
+          {
+            source: 'original_request',
+            excerpt: 'The audience is open.',
+            startIndex: 29,
+            endIndex: 50,
+          },
+        ],
+      },
+    ],
+    deliverables: [
+      {
+        id: 'deliverable-store',
+        name: 'Online store',
+        description: 'Build the online store.',
+        requirementIds: ['requirement-store'],
+      },
+      {
+        id: 'deliverable-payment',
+        name: 'Payment setup',
+        description: 'Accept online payments.',
+        requirementIds: ['requirement-payment'],
+      },
+    ],
+    clarificationQuestions: [
+      {
+        id: 'question-audience',
+        question: 'Who will use the store?',
+        whyItMatters: 'The audience affects project decisions.',
+        suggestedAnswers: [],
+        priority: 'high',
+        requirementIds: ['requirement-audience'],
+      },
+    ],
+    scopeOverlay: {
+      proposalId: 'proposal-1',
+      proposalTitle: 'Store first',
+      analysisFingerprint: '0'.repeat(64),
+      priorities: [
+        { requirementId: 'requirement-store', priority: 'essential' },
+        { requirementId: 'requirement-payment', priority: 'deferred' },
+      ],
+    },
+  };
+  const assessment: ReadinessAssessment = {
+    analysisFingerprint: '1'.repeat(64),
+    status: 'blocked',
+    unresolvedDecisions: [
+      { requirementId: 'requirement-audience', classification: 'blocking' },
+    ],
+    acceptanceCriteria: [],
+    acceptanceCriteriaApproved: false,
+  };
+  const criteria = [
+    {
+      id: 'acceptance-store',
+      deliverableId: 'deliverable-store',
+      statement: 'The online store opens successfully.',
+    },
+    {
+      id: 'acceptance-payment',
+      deliverableId: 'deliverable-payment',
+      statement: 'Online payments can be completed.',
+    },
+  ];
+
+  it('creates a plain-text checklist without deferred work or internal IDs', () => {
+    const output = formatAcceptanceChecklistForCopy(
+      analysis,
+      assessment,
+      criteria,
+      'english',
+      [
+        {
+          ...analysis.deliverables[0]!,
+          name: 'Edited online store',
+        },
+        analysis.deliverables[1]!,
+      ],
+    );
+
+    expect(output).toContain('Project Acceptance Checklist');
+    expect(output).toContain(
+      'Status: Blocked — important decisions are still open',
+    );
+    expect(output).toContain(
+      '1. Edited online store\n   [ ] The online store opens successfully.',
+    );
+    expect(output).toContain('Blocking Decisions\n- Target audience');
+    expect(output).not.toContain('Online payments can be completed.');
+    expect(output).not.toContain('requirement-');
+    expect(output).not.toContain('deliverable-');
+  });
+
+  it('uses Hinglish checklist labels without rewriting criterion text', () => {
+    const output = formatAcceptanceChecklistForCopy(
+      analysis,
+      assessment,
+      criteria.slice(0, 1),
+      'hinglish',
+    );
+
+    expect(output).toContain('Blocked — zaroori decisions abhi open hain');
+    expect(output).toContain('The online store opens successfully.');
+    expect(output).toContain('Blocking Decisions');
+  });
 });
 
 const valuesFor = (

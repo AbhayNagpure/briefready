@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  approvedReadinessOverlaySchema,
   approvedScopeOverlaySchema,
   clarificationQuestionSchema,
   deliverableSchema,
@@ -37,6 +38,7 @@ export const analyzeResponseSchema = z
     deliverables: z.array(deliverableSchema),
     clarificationQuestions: z.array(clarificationQuestionSchema),
     scopeOverlay: approvedScopeOverlaySchema.optional(),
+    readinessOverlay: approvedReadinessOverlaySchema.optional(),
   })
   .strict()
   .superRefine((response, context) => {
@@ -154,6 +156,60 @@ export const analyzeResponseSchema = z
             message:
               'Scope priorities must cover every deliverable-backed requirement',
             path: ['scopeOverlay', 'priorities'],
+          });
+        }
+      }
+    }
+
+    if (response.readinessOverlay !== undefined) {
+      const scopePriorities = new Map(
+        response.scopeOverlay?.priorities.map(({ requirementId, priority }) => [
+          requirementId,
+          priority,
+        ]) ?? [],
+      );
+      const inScopeDeliverableIds = new Set(
+        response.deliverables.flatMap((deliverable) => {
+          const priorities = new Set(
+            deliverable.requirementIds.flatMap((requirementId) => {
+              const priority = scopePriorities.get(requirementId);
+              return priority === undefined ? [] : [priority];
+            }),
+          );
+
+          return priorities.size === 1 && priorities.has('deferred')
+            ? []
+            : [deliverable.id];
+        }),
+      );
+      const coveredDeliverableIds = new Set<string>();
+
+      response.readinessOverlay.criteria.forEach(
+        ({ deliverableId }, criterionIndex) => {
+          if (!inScopeDeliverableIds.has(deliverableId)) {
+            context.addIssue({
+              code: 'custom',
+              message:
+                'Acceptance criteria must reference an in-scope deliverable',
+              path: [
+                'readinessOverlay',
+                'criteria',
+                criterionIndex,
+                'deliverableId',
+              ],
+            });
+          }
+          coveredDeliverableIds.add(deliverableId);
+        },
+      );
+
+      for (const deliverableId of inScopeDeliverableIds) {
+        if (!coveredDeliverableIds.has(deliverableId)) {
+          context.addIssue({
+            code: 'custom',
+            message:
+              'Approved acceptance criteria must cover every in-scope deliverable',
+            path: ['readinessOverlay', 'criteria'],
           });
         }
       }

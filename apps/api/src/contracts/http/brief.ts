@@ -101,9 +101,9 @@ export const scopePriorityAssignmentSchema = z
   })
   .strict();
 
-export const scopeAnalysisFingerprintSchema = z
-  .string()
-  .regex(/^[a-f0-9]{64}$/u);
+export const analysisFingerprintSchema = z.string().regex(/^[a-f0-9]{64}$/u);
+
+export const scopeAnalysisFingerprintSchema = analysisFingerprintSchema;
 
 export const approvedScopeOverlaySchema = z
   .object({
@@ -125,6 +125,35 @@ export const approvedScopeOverlaySchema = z
         });
       }
       requirementIds.add(requirementId);
+    });
+  });
+
+export const acceptanceCriterionSchema = z
+  .object({
+    id: identifierSchema,
+    deliverableId: identifierSchema,
+    statement: nonWhitespaceStringSchema.max(600),
+  })
+  .strict();
+
+export const approvedReadinessOverlaySchema = z
+  .object({
+    analysisFingerprint: analysisFingerprintSchema,
+    criteria: z.array(acceptanceCriterionSchema).max(100),
+  })
+  .strict()
+  .superRefine((overlay, context) => {
+    const criterionIds = new Set<string>();
+
+    overlay.criteria.forEach(({ id }, index) => {
+      if (criterionIds.has(id)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Acceptance criterion IDs must be unique',
+          path: ['criteria', index, 'id'],
+        });
+      }
+      criterionIds.add(id);
     });
   });
 
@@ -155,6 +184,10 @@ export type ScopePriorityAssignment = z.infer<
   typeof scopePriorityAssignmentSchema
 >;
 export type ApprovedScopeOverlay = z.infer<typeof approvedScopeOverlaySchema>;
+export type AcceptanceCriterion = z.infer<typeof acceptanceCriterionSchema>;
+export type ApprovedReadinessOverlay = z.infer<
+  typeof approvedReadinessOverlaySchema
+>;
 export type ClarificationAnswerOption = z.infer<
   typeof clarificationAnswerOptionSchema
 >;

@@ -36,6 +36,7 @@ describe('apiErrorResponseSchema', () => {
     'INTERVIEW_REVISION_CONFLICT',
     'INTERVIEW_ANSWER_NOT_APPLIED',
     'SCOPE_PROPOSAL_STALE',
+    'READINESS_ASSESSMENT_STALE',
   ])('accepts the %s interview error code', (code) => {
     expect(
       apiErrorResponseSchema.safeParse({

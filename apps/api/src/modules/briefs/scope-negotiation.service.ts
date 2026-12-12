@@ -23,6 +23,7 @@ import {
   type ScopeConflictDriver,
   type ScopeNegotiationFinding,
 } from '../../contracts/http/scope-negotiation.js';
+import { removeApprovedReadiness } from './readiness.service.js';
 
 const relevantConstraintCategories = new Set<RequirementCategory>([
   'scope',
@@ -306,11 +307,12 @@ const withScopeOverlay = (
   analysis: AnalyzeResponse,
   overlay: Omit<ApprovedScopeOverlay, 'analysisFingerprint'>,
 ): AnalyzeResponse => {
+  const analysisWithoutReadiness = removeApprovedReadiness(analysis);
   const analysisWithPresentation: AnalyzeResponse = {
-    ...analysis,
+    ...analysisWithoutReadiness,
     brief: {
-      ...analysis.brief,
-      scope: renderApprovedScope(analysis, overlay.priorities),
+      ...analysisWithoutReadiness.brief,
+      scope: renderApprovedScope(analysisWithoutReadiness, overlay.priorities),
     },
   };
   const scopeOverlay = approvedScopeOverlaySchema.parse({
