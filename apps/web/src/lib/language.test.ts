@@ -52,6 +52,15 @@ describe('language preferences', () => {
     expect(uiCopy.hinglish.clarification.writeOwnAnswer).toBe(
       'Apna answer likhein',
     );
+    expect(uiCopy.english.clarification.reviewUpdatedBrief).toBe(
+      'Review updated brief',
+    );
+    expect(uiCopy.english.errors.clarification['interview-answer']).toContain(
+      'safely apply',
+    );
+    expect(
+      uiCopy.english.errors.clarification['interview-state'],
+    ).not.toContain('No more questions');
     expect(uiCopy.english.dialog.keepEditing).toBe('Keep brief');
     expect(uiCopy.hinglish.dialog.keepEditing).toBe('Brief rakhein');
   });

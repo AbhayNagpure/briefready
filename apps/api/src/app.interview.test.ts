@@ -151,6 +151,39 @@ describe('POST /api/briefs/interview/next', () => {
     expect(requestStructuredJsonCompletionMock).not.toHaveBeenCalled();
   });
 
+  it('returns the review state when resume has no eligible questions', async () => {
+    const responseToStart = await postInterview(baseUrl, {
+      ...startRequest,
+      previousAnalysis: {
+        ...startRequest.previousAnalysis,
+        clarificationQuestions: [],
+      },
+    });
+    expect(responseToStart.status).toBe(200);
+    const started = interviewNextResponseSchema.parse(
+      await responseToStart.json(),
+    );
+    expect(started.snapshot.phase).toBe('reviewing');
+
+    const response = await postInterview(baseUrl, {
+      previousAnalysis: started.analysis,
+      snapshot: started.snapshot,
+      expectedRevision: started.snapshot.revision,
+      action: { type: 'resume' },
+    });
+    const rawBody = await response.json();
+    expect(response.status, JSON.stringify(rawBody)).toBe(200);
+    const body = interviewNextResponseSchema.parse(rawBody);
+
+    expect(body.snapshot).toMatchObject({
+      phase: 'reviewing',
+      revision: started.snapshot.revision + 1,
+      activeRequirementId: null,
+      activeQuestionId: null,
+    });
+    expect(requestStructuredJsonCompletionMock).not.toHaveBeenCalled();
+  });
+
   it('returns validation details for an invalid request body', async () => {
     const response = await postInterview(baseUrl, {});
     const body = apiErrorResponseSchema.parse(await response.json());

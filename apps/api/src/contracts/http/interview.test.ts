@@ -404,7 +404,7 @@ describe('adaptive interview contracts', () => {
       interviewNextRequestSchema.safeParse(
         requestFor(actions.resume, reviewingSnapshot, resolvedAnalysis),
       ).success,
-    ).toBe(false);
+    ).toBe(true);
   });
 
   const allowedActions: Record<InterviewPhase, InterviewAction['type'][]> = {

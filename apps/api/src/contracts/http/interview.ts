@@ -352,17 +352,6 @@ export const interviewNextRequestSchema = z
           path: ['action', 'type'],
         });
       }
-
-      if (
-        request.action.type === 'resume' &&
-        request.previousAnalysis.clarificationQuestions.length === 0
-      ) {
-        context.addIssue({
-          code: 'custom',
-          message: 'The interview has no unresolved question to resume',
-          path: ['action', 'type'],
-        });
-      }
     } else {
       if (request.action.type !== 'start') {
         context.addIssue({

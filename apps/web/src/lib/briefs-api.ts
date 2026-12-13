@@ -81,6 +81,7 @@ export type BriefsApiErrorKind =
   | 'server'
   | 'stale-readiness'
   | 'stale-scope'
+  | 'interview-answer'
   | 'interview-state'
   | 'timeout';
 
@@ -157,7 +158,10 @@ const errorForResponse = (
     }
 
     if (apiError.data.error.code === 'INTERVIEW_ANSWER_NOT_APPLIED') {
-      return new BriefsApiError('interview-state', apiError.data.error.message);
+      return new BriefsApiError(
+        'interview-answer',
+        apiError.data.error.message,
+      );
     }
 
     if (apiError.data.error.code === 'INTERVIEW_REVISION_CONFLICT') {

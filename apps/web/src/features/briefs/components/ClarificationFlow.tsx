@@ -129,7 +129,11 @@ export function ClarificationFlow({
               {copy.resume}
             </Button>
           ) : null}
+          <Button disabled={isSubmitting} onClick={onClose}>
+            {copy.reviewUpdatedBrief}
+          </Button>
           <Button
+            variant="secondary"
             disabled={isSubmitting}
             onClick={async () => {
               if (await onAccept()) {

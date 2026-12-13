@@ -52,7 +52,6 @@ type QuestionSelection = {
 
 type QuestionActivationOptions = {
   includeSkipped?: boolean;
-  rejectWhenUnavailable?: boolean;
 };
 
 type AnswerAction = Extract<InterviewAction, { type: 'answer' }>;
@@ -199,25 +198,14 @@ const activateNextQuestion = (
   snapshot: InterviewSnapshot,
   revision: number,
   activationLimit: number,
-  {
-    includeSkipped = false,
-    rejectWhenUnavailable = false,
-  }: QuestionActivationOptions = {},
+  { includeSkipped = false }: QuestionActivationOptions = {},
 ): InterviewSnapshot => {
   if (snapshot.askedDecisions.length >= activationLimit) {
-    if (rejectWhenUnavailable) {
-      return invalidTransition(
-        'The question activation limit has been reached.',
-      );
-    }
     return reviewingSnapshot(snapshot, revision);
   }
 
   const selection = selectQuestion(analysis, snapshot, includeSkipped);
   if (selection === undefined) {
-    if (rejectWhenUnavailable) {
-      return invalidTransition('There is no eligible question to resume.');
-    }
     return reviewingSnapshot(snapshot, revision);
   }
 
@@ -456,7 +444,7 @@ const transitionExistingInterview = (
           snapshot,
           revision,
           activationLimit,
-          { includeSkipped: true, rejectWhenUnavailable: true },
+          { includeSkipped: true },
         ),
       };
     case 'accept':

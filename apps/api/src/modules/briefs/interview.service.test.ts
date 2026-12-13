@@ -730,9 +730,14 @@ describe('transitionInterview', () => {
       type: 'resume',
     });
     const originalResumeRequest = structuredClone(resumeRequest);
-    expect(() => transitionInterview(resumeRequest)).toThrowError(
-      expect.objectContaining({ code: 'INVALID_INTERVIEW_TRANSITION' }),
-    );
+    expect(transitionInterview(resumeRequest)).toMatchObject({
+      snapshot: {
+        phase: 'reviewing',
+        revision: 17,
+        activeRequirementId: null,
+        activeQuestionId: null,
+      },
+    });
     expect(resumeRequest).toEqual(originalResumeRequest);
   });
 
@@ -997,9 +1002,14 @@ describe('transitionInterview', () => {
     });
     const originalRequest = structuredClone(exhaustedRequest);
 
-    expect(() => transitionInterview(exhaustedRequest)).toThrowError(
-      expect.objectContaining({ code: 'INVALID_INTERVIEW_TRANSITION' }),
-    );
+    expect(transitionInterview(exhaustedRequest)).toMatchObject({
+      snapshot: {
+        phase: 'reviewing',
+        revision: 4,
+        activeRequirementId: null,
+        activeQuestionId: null,
+      },
+    });
     expect(exhaustedRequest).toEqual(originalRequest);
   });
 

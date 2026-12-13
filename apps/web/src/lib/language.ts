@@ -216,7 +216,8 @@ const english = {
   clarification: {
     review: 'Review your brief',
     reviewDescription:
-      'Check the updated plan. You can answer more questions or accept it as it is.',
+      'Your latest changes are saved. Review the updated brief. Any unanswered decisions stay open.',
+    reviewUpdatedBrief: 'Review updated brief',
     preparing: 'Preparing your next question',
     retry: 'Try again',
     resume: 'Answer more',
@@ -355,6 +356,8 @@ const english = {
       'stale-scope': 'The scope options are out of date. Create them again.',
       'interview-state':
         'The request could not be continued. Please try again.',
+      'interview-answer':
+        'The current answer could not be applied. Please try again.',
       timeout:
         'The AI service took too long. Your request is safe. Please try again.',
     },
@@ -374,7 +377,9 @@ const english = {
         'The readiness check is out of date. Create a new one.',
       'stale-scope': 'The scope options are out of date. Create them again.',
       'interview-state':
-        'No more questions can be opened from this point. Review your current brief.',
+        'This interview cannot continue from here. Review your current brief.',
+      'interview-answer':
+        'We could not safely apply that answer. Add a little more detail and try again. Your brief is unchanged.',
       timeout:
         'The AI service took too long. Your draft and answers are safe. Please try again.',
     },
@@ -393,6 +398,7 @@ const english = {
         'The readiness check is out of date. Create a new one.',
       'stale-scope': 'The brief changed. Create new scope options.',
       'interview-state': 'Finish the current brief update and try again.',
+      'interview-answer': 'The current answer could not be applied. Try again.',
       timeout: 'The AI service took too long. Try again.',
     },
     readiness: {
@@ -410,6 +416,7 @@ const english = {
         'This readiness check is out of date. Check readiness again.',
       'stale-scope': 'The agreed scope changed. Check readiness again.',
       'interview-state': 'Finish the current brief update and try again.',
+      'interview-answer': 'The current answer could not be applied. Try again.',
       timeout: 'The AI service took too long. Try again.',
     },
     unknownAnalysis: 'Could not check this request. Please try again.',
@@ -612,7 +619,8 @@ const hinglish = {
   clarification: {
     review: 'Apna brief check karein',
     reviewDescription:
-      'Updated plan check karein. Aap aur questions answer kar sakte hain ya brief accept kar sakte hain.',
+      'Aapke latest changes save ho gaye hain. Updated brief check karein. Jo decisions baaki hain, woh open rahenge.',
+    reviewUpdatedBrief: 'Updated brief check karein',
     preparing: 'Agla question taiyar ho raha hai',
     retry: 'Phir try karein',
     resume: 'Aur answers dein',
@@ -751,6 +759,7 @@ const hinglish = {
       'stale-scope':
         'Scope options purane ho gaye hain. Naye options banayein.',
       'interview-state': 'Request continue nahi hui. Phir try karein.',
+      'interview-answer': 'Current answer apply nahi hua. Phir try karein.',
       timeout:
         'AI service ne zyada time liya. Aapki request safe hai. Phir try karein.',
     },
@@ -771,7 +780,9 @@ const hinglish = {
       'stale-scope':
         'Scope options purane ho gaye hain. Naye options banayein.',
       'interview-state':
-        'Ab aur questions nahi khul sakte. Apna current brief check karein.',
+        'Yeh interview yahan continue nahi ho sakta. Apna current brief check karein.',
+      'interview-answer':
+        'Yeh answer safely apply nahi hua. Thoda aur detail likhkar phir try karein. Aapka brief nahi badla.',
       timeout:
         'AI service ne zyada time liya. Aapka draft aur answers safe hain. Phir try karein.',
     },
@@ -789,6 +800,7 @@ const hinglish = {
         'Readiness check purana ho gaya hai. Naya check banayein.',
       'stale-scope': 'Brief badal gaya hai. Naye scope options banayein.',
       'interview-state': 'Current brief update complete karke phir try karein.',
+      'interview-answer': 'Current answer apply nahi hua. Phir try karein.',
       timeout: 'AI service ne zyada time liya. Phir try karein.',
     },
     readiness: {
@@ -806,6 +818,7 @@ const hinglish = {
       'stale-scope':
         'Agreed scope badal gaya hai. Readiness phir check karein.',
       'interview-state': 'Current brief update complete karke phir try karein.',
+      'interview-answer': 'Current answer apply nahi hua. Phir try karein.',
       timeout: 'AI service ne zyada time liya. Phir try karein.',
     },
     unknownAnalysis: 'Request check nahi hui. Phir try karein.',

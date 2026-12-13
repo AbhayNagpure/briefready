@@ -505,7 +505,7 @@ describe('advanceInterview', () => {
     {
       status: 422,
       code: 'INTERVIEW_ANSWER_NOT_APPLIED',
-      kind: 'interview-state',
+      kind: 'interview-answer',
     },
     { status: 429, code: 'RATE_LIMITED', kind: 'rate-limit' },
   ])('maps $code responses to $kind', async ({ status, code, kind }) => {
