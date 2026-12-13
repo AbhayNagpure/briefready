@@ -8,7 +8,7 @@ vi.mock('./requirement-extraction.service.js', () => ({
 
 import type { ClarifyRequest } from '../../contracts/http/clarify.js';
 import type { Requirement } from '../../contracts/http/requirements.js';
-import { GroqIntegrationError } from '../../integrations/groq.js';
+import { StructuredCompletionError as GroqIntegrationError } from '../../integrations/structured-completion.js';
 import { buildStructuredBrief } from './brief-builder.service.js';
 import { clarifyBrief } from './clarification.service.js';
 import {

@@ -2,15 +2,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const requestStructuredJsonCompletionMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../../integrations/groq.js', async (importOriginal) => {
-  const integration =
-    await importOriginal<typeof import('../../integrations/groq.js')>();
+vi.mock(
+  '../../integrations/structured-completion.js',
+  async (importOriginal) => {
+    const integration =
+      await importOriginal<
+        typeof import('../../integrations/structured-completion.js')
+      >();
 
-  return {
-    ...integration,
-    requestStructuredJsonCompletion: requestStructuredJsonCompletionMock,
-  };
-});
+    return {
+      ...integration,
+      requestStructuredJsonCompletion: requestStructuredJsonCompletionMock,
+    };
+  },
+);
 
 import type { AnalyzeResponse } from '../../contracts/http/analyze.js';
 import type { ClientAnswerRecord } from '../../contracts/http/clarify.js';
@@ -19,7 +24,7 @@ import type {
   InterviewSnapshot,
 } from '../../contracts/http/interview.js';
 import type { Requirement } from '../../contracts/http/requirements.js';
-import { GroqIntegrationError } from '../../integrations/groq.js';
+import { StructuredCompletionError as GroqIntegrationError } from '../../integrations/structured-completion.js';
 import { buildStructuredBrief } from './brief-builder.service.js';
 import { advanceInterview } from './interview.service.js';
 
@@ -859,7 +864,8 @@ describe('adaptive interview clarification integration', () => {
 
     await expect(advanceInterview(request)).rejects.toMatchObject({
       code: 'INEFFECTIVE_RESPONSE',
-      message: 'Groq returned an ineffective adaptive clarification response',
+      message:
+        'The AI service returned an ineffective adaptive clarification response',
     });
     expect(request).toEqual(originalRequest);
     expect(request.snapshot).toMatchObject({

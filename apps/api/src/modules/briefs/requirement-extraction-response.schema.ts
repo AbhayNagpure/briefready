@@ -211,8 +211,8 @@ export const adaptiveRequirementExtractionResponseSchema = z
   })
   .strict();
 
-// Groq cannot compile the runtime union because both category and status are
-// enum-valued discriminator candidates. This provider shape keeps every field
+// Structured-output providers cannot compile the runtime union because both
+// category and status are enum-valued discriminator candidates. This shape keeps every field
 // strict while the runtime schema above enforces the status-dependent rules.
 const providerRawExtractedRequirementSchema = z
   .object({

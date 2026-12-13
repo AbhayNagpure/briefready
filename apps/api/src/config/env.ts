@@ -9,6 +9,8 @@ loadEnvironment({ path: environmentPath, quiet: true });
 
 const DEFAULT_PORT = 3000;
 const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_OPENROUTER_MODEL = 'openrouter/free';
 const DEFAULT_ALLOWED_ORIGIN = 'http://localhost:5173';
 const DEFAULT_REQUEST_BODY_LIMIT_BYTES = 512 * 1024;
 const DEFAULT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -24,6 +26,11 @@ interface ServerEnvironmentSource {
   readonly PORT?: string | undefined;
   readonly GROQ_API_KEY?: string | undefined;
   readonly GROQ_MODEL?: string | undefined;
+  readonly GEMINI_API_KEY?: string | undefined;
+  readonly GEMINI_MODEL?: string | undefined;
+  readonly OPENROUTER_API_KEY?: string | undefined;
+  readonly OPENROUTER_MODEL?: string | undefined;
+  readonly OPENROUTER_ENABLED?: string | undefined;
   readonly CORS_ALLOWED_ORIGINS?: string | undefined;
   readonly TRUST_PROXY_HOPS?: string | undefined;
   readonly REQUEST_BODY_LIMIT_BYTES?: string | undefined;
@@ -37,6 +44,11 @@ export interface ServerEnvironment {
   readonly port: number;
   readonly groqApiKey: string | undefined;
   readonly groqModel: string;
+  readonly geminiApiKey: string | undefined;
+  readonly geminiModel: string;
+  readonly openRouterApiKey: string | undefined;
+  readonly openRouterModel: string;
+  readonly openRouterEnabled: boolean;
   readonly allowedOrigins: readonly string[];
   readonly trustProxyHops: number;
   readonly requestBodyLimitBytes: number;
@@ -81,6 +93,48 @@ const parseNodeEnvironment = (value: string | undefined): NodeEnvironment => {
     default:
       throw new Error('NODE_ENV must be development, test, or production');
   }
+};
+
+const parseApiKey = (
+  name: string,
+  value: string | undefined,
+): string | undefined => {
+  if (
+    value !== undefined &&
+    (value.length === 0 || WHITESPACE_PATTERN.test(value))
+  ) {
+    throw new Error(`${name} must not be empty or contain whitespace`);
+  }
+  return value;
+};
+
+const parseModel = (
+  name: string,
+  value: string | undefined,
+  defaultValue: string,
+): string => {
+  const model = value ?? defaultValue;
+  if (model.length === 0 || WHITESPACE_PATTERN.test(model)) {
+    throw new Error(`${name} must not be empty or contain whitespace`);
+  }
+  return model;
+};
+
+const parseBoolean = (
+  name: string,
+  value: string | undefined,
+  defaultValue: boolean,
+): boolean => {
+  if (value === undefined) {
+    return defaultValue;
+  }
+  if (value === 'true') {
+    return true;
+  }
+  if (value === 'false') {
+    return false;
+  }
+  throw new Error(`${name} must be true or false`);
 };
 
 const parseAllowedOrigin = (value: string): string => {
@@ -132,26 +186,48 @@ export const parseServerEnvironment = (
 ): ServerEnvironment => {
   const nodeEnvironment = parseNodeEnvironment(source.NODE_ENV);
   const port = parseInteger('PORT', source.PORT, DEFAULT_PORT, 1, 65_535);
-  const groqApiKey = source.GROQ_API_KEY;
-
+  const openRouterModel = parseModel(
+    'OPENROUTER_MODEL',
+    source.OPENROUTER_MODEL,
+    DEFAULT_OPENROUTER_MODEL,
+  );
   if (
-    groqApiKey !== undefined &&
-    (groqApiKey.length === 0 || WHITESPACE_PATTERN.test(groqApiKey))
+    openRouterModel !== 'openrouter/free' &&
+    !openRouterModel.endsWith(':free')
   ) {
-    throw new Error('GROQ_API_KEY must not be empty or contain whitespace');
+    throw new Error(
+      'OPENROUTER_MODEL must use openrouter/free or a :free model',
+    );
   }
-
-  const groqModel = source.GROQ_MODEL ?? DEFAULT_GROQ_MODEL;
-
-  if (groqModel.length === 0 || WHITESPACE_PATTERN.test(groqModel)) {
-    throw new Error('GROQ_MODEL must not be empty or contain whitespace');
+  const openRouterEnabled = parseBoolean(
+    'OPENROUTER_ENABLED',
+    source.OPENROUTER_ENABLED,
+    false,
+  );
+  const openRouterApiKey = parseApiKey(
+    'OPENROUTER_API_KEY',
+    source.OPENROUTER_API_KEY,
+  );
+  if (openRouterEnabled && openRouterApiKey === undefined) {
+    throw new Error(
+      'OPENROUTER_API_KEY is required when OPENROUTER_ENABLED is true',
+    );
   }
 
   return Object.freeze({
     nodeEnvironment,
     port,
-    groqApiKey,
-    groqModel,
+    groqApiKey: parseApiKey('GROQ_API_KEY', source.GROQ_API_KEY),
+    groqModel: parseModel('GROQ_MODEL', source.GROQ_MODEL, DEFAULT_GROQ_MODEL),
+    geminiApiKey: parseApiKey('GEMINI_API_KEY', source.GEMINI_API_KEY),
+    geminiModel: parseModel(
+      'GEMINI_MODEL',
+      source.GEMINI_MODEL,
+      DEFAULT_GEMINI_MODEL,
+    ),
+    openRouterApiKey,
+    openRouterModel,
+    openRouterEnabled,
     allowedOrigins: parseAllowedOrigins(
       source.CORS_ALLOWED_ORIGINS,
       nodeEnvironment,

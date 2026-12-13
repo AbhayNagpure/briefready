@@ -58,7 +58,7 @@ const english = {
     freelancer: 'Freelancer',
     client: 'Client',
     privacy:
-      'Your request is sent to an AI service. Remove private details first.',
+      'Your request may be processed by Groq, Gemini or OpenRouter. Do not include confidential client details.',
     loadingAnnouncement: 'Working on your request',
   },
   role: {
@@ -378,7 +378,7 @@ const hinglish = {
     freelancer: 'Freelancer',
     client: 'Client',
     privacy:
-      'Aapki request AI service ko bheji jaati hai. Private details pehle hata dein.',
+      'Aapki request Groq, Gemini ya OpenRouter process kar sakte hain. Confidential client details share na karein.',
     loadingAnnouncement: 'Aapki request check ho rahi hai',
   },
   role: {

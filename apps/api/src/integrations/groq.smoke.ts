@@ -1,7 +1,7 @@
 import {
-  GroqIntegrationError,
   requestStructuredJsonCompletion,
-} from './groq.js';
+  StructuredCompletionError,
+} from './structured-completion.js';
 
 const response = await requestStructuredJsonCompletion({
   systemInstructions: 'Return only the requested structured JSON.',
@@ -25,7 +25,7 @@ if (
   !('greeting' in response) ||
   typeof response.greeting !== 'string'
 ) {
-  throw new GroqIntegrationError(
+  throw new StructuredCompletionError(
     'MALFORMED_RESPONSE',
     'Groq smoke test returned an unexpected response shape',
   );

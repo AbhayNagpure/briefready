@@ -21,7 +21,7 @@ import {
   validateRequirementEvidence,
   type EvidenceValidationResult,
 } from './evidence-validation.service.js';
-import { GroqIntegrationError } from '../../integrations/groq.js';
+import { StructuredCompletionError } from '../../integrations/structured-completion.js';
 import {
   extractRequirements,
   type AdaptiveExtractionContext,
@@ -594,9 +594,9 @@ const assertEffectiveAdaptiveResult = (
       hasDistinctFollowUp,
       rejectedOperationReasons: combined.rejectedOperationReasons,
     });
-    throw new GroqIntegrationError(
+    throw new StructuredCompletionError(
       'INEFFECTIVE_RESPONSE',
-      'Groq returned an ineffective adaptive clarification response',
+      'The AI service returned an ineffective adaptive clarification response',
     );
   }
 
@@ -749,7 +749,7 @@ export const clarifyBrief = async (
       recordAdaptiveDiagnostic('adaptive_requirement_merge', 'failed', {
         reason: 'active_question_missing_from_analysis',
       });
-      throw new GroqIntegrationError(
+      throw new StructuredCompletionError(
         'MALFORMED_RESPONSE',
         'Adaptive clarification context does not match the active question',
       );

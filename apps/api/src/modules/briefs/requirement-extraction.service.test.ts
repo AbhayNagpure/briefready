@@ -2,17 +2,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const requestStructuredJsonCompletionMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../../integrations/groq.js', async (importOriginal) => {
-  const integration =
-    await importOriginal<typeof import('../../integrations/groq.js')>();
+vi.mock(
+  '../../integrations/structured-completion.js',
+  async (importOriginal) => {
+    const integration =
+      await importOriginal<
+        typeof import('../../integrations/structured-completion.js')
+      >();
 
-  return {
-    ...integration,
-    requestStructuredJsonCompletion: requestStructuredJsonCompletionMock,
-  };
-});
+    return {
+      ...integration,
+      requestStructuredJsonCompletion: requestStructuredJsonCompletionMock,
+    };
+  },
+);
 
-import { GroqIntegrationError } from '../../integrations/groq.js';
+import { StructuredCompletionError as GroqIntegrationError } from '../../integrations/structured-completion.js';
 import {
   buildAdaptiveRequirementClarificationSystemPrompt,
   buildRequirementClarificationSystemPrompt,
@@ -193,9 +198,10 @@ describe('extractRequirements', () => {
       await expect(
         extractRequirements('Synthetic request'),
       ).rejects.toMatchObject({
-        name: 'GroqIntegrationError',
+        name: 'StructuredCompletionError',
         code: 'MALFORMED_RESPONSE',
-        message: 'Groq returned an invalid requirement extraction response',
+        message:
+          'The AI service returned an invalid requirement extraction response',
       });
     },
   );

@@ -10,9 +10,11 @@ import {
 
 const requestStructuredJsonCompletionMock = vi.hoisted(() => vi.fn());
 
-vi.mock('./integrations/groq.js', async (importOriginal) => {
+vi.mock('./integrations/structured-completion.js', async (importOriginal) => {
   const integration =
-    await importOriginal<typeof import('./integrations/groq.js')>();
+    await importOriginal<
+      typeof import('./integrations/structured-completion.js')
+    >();
 
   return {
     ...integration,
@@ -27,7 +29,7 @@ import {
   interviewNextResponseSchema,
   type InterviewNextResponse,
 } from './contracts/http/interview.js';
-import { GroqIntegrationError } from './integrations/groq.js';
+import { StructuredCompletionError as GroqIntegrationError } from './integrations/structured-completion.js';
 import { buildStructuredBrief } from './modules/briefs/brief-builder.service.js';
 
 const originalRequest = 'Build a booking website.';

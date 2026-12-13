@@ -10,9 +10,11 @@ import {
 
 const requestStructuredJsonCompletionMock = vi.hoisted(() => vi.fn());
 
-vi.mock('./integrations/groq.js', async (importOriginal) => {
+vi.mock('./integrations/structured-completion.js', async (importOriginal) => {
   const integration =
-    await importOriginal<typeof import('./integrations/groq.js')>();
+    await importOriginal<
+      typeof import('./integrations/structured-completion.js')
+    >();
 
   return {
     ...integration,
@@ -25,7 +27,7 @@ import {
   MAX_REQUEST_LENGTH,
 } from './contracts/http/analyze.js';
 import { apiErrorResponseSchema } from './contracts/http/errors.js';
-import { GroqIntegrationError } from './integrations/groq.js';
+import { StructuredCompletionError as GroqIntegrationError } from './integrations/structured-completion.js';
 import app from './app.js';
 
 const clientRequest =
@@ -364,7 +366,7 @@ describe('POST /api/briefs/analyze', () => {
 
   it('distinguishes a provider timeout without exposing diagnostics', async () => {
     requestStructuredJsonCompletionMock.mockRejectedValue(
-      new GroqIntegrationError('TIMEOUT_ERROR', 'Sensitive timeout detail'),
+      new GroqIntegrationError('TIMEOUT_ERROR', 'Sensitive timeout detail', 7),
     );
 
     const response = await fetch(`${baseUrl}/api/briefs/analyze`, {
@@ -375,6 +377,7 @@ describe('POST /api/briefs/analyze', () => {
     const body: unknown = await response.json();
 
     expect(response.status).toBe(504);
+    expect(response.headers.get('retry-after')).toBe('7');
     expect(body).toEqual({
       error: {
         code: 'UPSTREAM_TIMEOUT',

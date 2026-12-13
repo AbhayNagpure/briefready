@@ -42,8 +42,13 @@ commit API keys.
 | -------------------------- | ---------------------------------------- | -------------------------- |
 | `NODE_ENV`                 | Server runtime mode                      | `development`              |
 | `PORT`                     | API listening port                       | `3000`                     |
-| `GROQ_API_KEY`             | Server-only Groq credential              | Required for AI requests   |
-| `GROQ_MODEL`               | Groq model                               | `openai/gpt-oss-120b`      |
+| `GROQ_API_KEY`             | Primary server-only AI credential        | Optional                   |
+| `GROQ_MODEL`               | Primary Groq model                       | `openai/gpt-oss-120b`      |
+| `GEMINI_API_KEY`           | Secondary server-only AI credential      | Optional                   |
+| `GEMINI_MODEL`             | Secondary Gemini model                   | `gemini-3.5-flash-lite`    |
+| `OPENROUTER_ENABLED`       | Enable the final optional provider       | `false`                    |
+| `OPENROUTER_API_KEY`       | Optional OpenRouter credential           | Optional                   |
+| `OPENROUTER_MODEL`         | Free-only OpenRouter model or router     | `openrouter/free`          |
 | `CORS_ALLOWED_ORIGINS`     | Comma-separated, exact frontend origins  | `http://localhost:5173`    |
 | `TRUST_PROXY_HOPS`         | Number of trusted reverse-proxy hops     | `0`                        |
 | `REQUEST_BODY_LIMIT_BYTES` | Maximum JSON request size                | `524288`                   |
@@ -56,6 +61,9 @@ commit API keys.
 `CORS_ALLOWED_ORIGINS` is required when `NODE_ENV=production`. Each entry must
 be an exact `http` or `https` origin, without a path. Keep
 `TRUST_PROXY_HOPS=0` unless the deployment's proxy path is known.
+At least one AI provider key must be configured. Groq is tried first, followed
+by Gemini. OpenRouter is used only when `OPENROUTER_ENABLED=true`, requires its
+API key, and accepts only `openrouter/free` or an explicit `:free` model.
 
 To optionally verify the Groq connection with synthetic input, configure `GROQ_API_KEY` and run:
 
@@ -90,12 +98,14 @@ For a Render web service, use the repository root with:
 - Start command: `npm start -w @briefready/api`
 - Health check path: `/api/health`
 
-Render supplies `PORT` and `NODE_ENV=production`. Add `GROQ_API_KEY` as a
-secret, set `CORS_ALLOWED_ORIGINS` to the final Vercel frontend origin, and set
-`TRUST_PROXY_HOPS=1` for the direct Render proxy-to-service setup. If the
-service is later placed behind another proxy, update the hop count to match the
-verified path. Keep the model, body limit and rate-limit variables explicit if
-production values should differ from the defaults.
+Render supplies `PORT` and `NODE_ENV=production`. Add `GROQ_API_KEY` and
+`GEMINI_API_KEY` as secrets, set `CORS_ALLOWED_ORIGINS` to the final Vercel
+frontend origin, and set `TRUST_PROXY_HOPS=1` for the direct Render
+proxy-to-service setup. If the service is later placed behind another proxy,
+update the hop count to match the verified path. Keep OpenRouter disabled
+unless a free structured-output model has been verified. Keep the model, body
+limit and rate-limit variables explicit if production values should differ
+from the defaults.
 
 For the Vercel frontend project, keep the project root at the repository root
 so the web build can use the shared API contracts. Configure:

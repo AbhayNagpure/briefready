@@ -2,19 +2,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const requestStructuredJsonCompletionMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../../integrations/groq.js', async (importOriginal) => {
-  const integration =
-    await importOriginal<typeof import('../../integrations/groq.js')>();
+vi.mock(
+  '../../integrations/structured-completion.js',
+  async (importOriginal) => {
+    const integration =
+      await importOriginal<
+        typeof import('../../integrations/structured-completion.js')
+      >();
 
-  return {
-    ...integration,
-    requestStructuredJsonCompletion: requestStructuredJsonCompletionMock,
-  };
-});
+    return {
+      ...integration,
+      requestStructuredJsonCompletion: requestStructuredJsonCompletionMock,
+    };
+  },
+);
 
 import type { AnalyzeResponse } from '../../contracts/http/analyze.js';
 import { TO_BE_CONFIRMED } from '../../contracts/http/common.js';
-import { GroqIntegrationError } from '../../integrations/groq.js';
+import { StructuredCompletionError as GroqIntegrationError } from '../../integrations/structured-completion.js';
 import { generateScopeNegotiation } from './scope-negotiation-generation.service.js';
 
 const missingField = {
@@ -265,7 +270,7 @@ describe('generateScopeNegotiation', () => {
 
     await expect(generateScopeNegotiation({ analysis })).rejects.toMatchObject({
       code: 'MALFORMED_RESPONSE',
-      message: 'Groq returned an invalid scope negotiation response',
+      message: 'The AI service returned an invalid scope negotiation response',
     });
     expect(requestStructuredJsonCompletionMock).toHaveBeenCalledOnce();
     expect(analysis).toEqual(unchangedAnalysis);

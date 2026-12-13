@@ -3,15 +3,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const requestStructuredJsonCompletionMock = vi.hoisted(() => vi.fn());
 const recordReadinessDiagnosticMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../../integrations/groq.js', async (importOriginal) => {
-  const integration =
-    await importOriginal<typeof import('../../integrations/groq.js')>();
+vi.mock(
+  '../../integrations/structured-completion.js',
+  async (importOriginal) => {
+    const integration =
+      await importOriginal<
+        typeof import('../../integrations/structured-completion.js')
+      >();
 
-  return {
-    ...integration,
-    requestStructuredJsonCompletion: requestStructuredJsonCompletionMock,
-  };
-});
+    return {
+      ...integration,
+      requestStructuredJsonCompletion: requestStructuredJsonCompletionMock,
+    };
+  },
+);
 
 vi.mock('./readiness.diagnostics.js', () => ({
   recordReadinessDiagnostic: recordReadinessDiagnosticMock,
@@ -19,7 +24,7 @@ vi.mock('./readiness.diagnostics.js', () => ({
 
 import type { AnalyzeResponse } from '../../contracts/http/analyze.js';
 import { TO_BE_CONFIRMED } from '../../contracts/http/common.js';
-import { GroqIntegrationError } from '../../integrations/groq.js';
+import { StructuredCompletionError as GroqIntegrationError } from '../../integrations/structured-completion.js';
 import {
   generateReadinessAssessment,
   readinessGenerationJsonSchema,

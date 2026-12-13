@@ -10,9 +10,11 @@ import {
 
 const requestStructuredJsonCompletionMock = vi.hoisted(() => vi.fn());
 
-vi.mock('./integrations/groq.js', async (importOriginal) => {
+vi.mock('./integrations/structured-completion.js', async (importOriginal) => {
   const integration =
-    await importOriginal<typeof import('./integrations/groq.js')>();
+    await importOriginal<
+      typeof import('./integrations/structured-completion.js')
+    >();
 
   return {
     ...integration,
@@ -31,7 +33,7 @@ import {
   scopeApprovalResponseSchema,
   scopeNegotiationResponseSchema,
 } from './contracts/http/scope-negotiation.js';
-import { GroqIntegrationError } from './integrations/groq.js';
+import { StructuredCompletionError as GroqIntegrationError } from './integrations/structured-completion.js';
 
 const missingField = { status: 'missing' as const, value: TO_BE_CONFIRMED };
 const originalRequest =

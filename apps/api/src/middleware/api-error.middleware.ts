@@ -1,7 +1,7 @@
 import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 
 import type { ApiErrorResponse } from '../contracts/http/errors.js';
-import { GroqIntegrationError } from '../integrations/groq.js';
+import { StructuredCompletionError } from '../integrations/structured-completion.js';
 import { InterviewTransitionError } from '../modules/briefs/interview.service.js';
 import { StaleScopeProposalError } from '../modules/briefs/scope-negotiation.service.js';
 import { StaleReadinessAssessmentError } from '../modules/briefs/readiness.service.js';
@@ -40,7 +40,7 @@ const sendError = (
 };
 
 const providerFailure = (
-  error: GroqIntegrationError,
+  error: StructuredCompletionError,
 ): {
   status: number;
   code: ApiErrorResponse['error']['code'];
@@ -153,12 +153,9 @@ export const apiErrorHandler: ErrorRequestHandler = (
     return;
   }
 
-  if (error instanceof GroqIntegrationError) {
+  if (error instanceof StructuredCompletionError) {
     const failure = providerFailure(error);
-    if (
-      error.code === 'RATE_LIMIT_ERROR' &&
-      error.retryAfterSeconds !== undefined
-    ) {
+    if (error.retryAfterSeconds !== undefined) {
       response.setHeader('Retry-After', String(error.retryAfterSeconds));
     }
     sendError(response, failure.status, {

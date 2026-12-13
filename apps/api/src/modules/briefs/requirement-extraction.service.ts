@@ -3,9 +3,9 @@ import type { ClientAnswerRecord } from '../../contracts/http/clarify.js';
 import type { ContentLanguage } from '../../contracts/http/common.js';
 import type { Requirement } from '../../contracts/http/requirements.js';
 import {
-  GroqIntegrationError,
+  StructuredCompletionError,
   requestStructuredJsonCompletion,
-} from '../../integrations/groq.js';
+} from '../../integrations/structured-completion.js';
 import {
   buildAdaptiveRequirementClarificationSystemPrompt,
   buildRequirementClarificationSystemPrompt,
@@ -115,7 +115,7 @@ const buildAdaptiveContextMessage = (
   const message = `Adaptive interview context (requirement and question summaries are not evidence; previousAnswers require an explicit source ID and exact quotation):\n${serializedContext}`;
 
   if (message.length > MAX_ADAPTIVE_CONTEXT_MESSAGE_LENGTH) {
-    throw new GroqIntegrationError(
+    throw new StructuredCompletionError(
       'INVALID_REQUEST',
       'Adaptive interview context exceeds the supported size',
     );
@@ -135,9 +135,9 @@ const formatClientAnswer = (
 };
 
 const malformedResponse = (): never => {
-  throw new GroqIntegrationError(
+  throw new StructuredCompletionError(
     'MALFORMED_RESPONSE',
-    'Groq returned an invalid requirement extraction response',
+    'The AI service returned an invalid requirement extraction response',
   );
 };
 
@@ -313,7 +313,7 @@ export async function extractRequirements(
   } catch (error) {
     if (adaptiveContext !== undefined) {
       const code =
-        error instanceof GroqIntegrationError
+        error instanceof StructuredCompletionError
           ? error.code
           : 'unexpected_completion_error';
       const parsingFailure =
@@ -323,7 +323,7 @@ export async function extractRequirements(
         'failed',
         {
           reason:
-            parsingFailure && error instanceof GroqIntegrationError
+            parsingFailure && error instanceof StructuredCompletionError
               ? error.message
               : code,
         },

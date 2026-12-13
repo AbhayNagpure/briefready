@@ -14,9 +14,9 @@ import {
   type ReadinessRequest,
 } from '../../contracts/http/readiness.js';
 import {
-  GroqIntegrationError,
+  StructuredCompletionError,
   requestStructuredJsonCompletion,
-} from '../../integrations/groq.js';
+} from '../../integrations/structured-completion.js';
 import { hasRelevantSemanticOverlap } from './evidence-validation.service.js';
 import { introducesUnsupportedNumericClaims } from './numeric-claim-validation.js';
 import {
@@ -106,10 +106,10 @@ delete generatedJsonSchema.$schema;
 
 export const readinessGenerationJsonSchema = generatedJsonSchema;
 
-const invalidResponse = (): GroqIntegrationError =>
-  new GroqIntegrationError(
+const invalidResponse = (): StructuredCompletionError =>
+  new StructuredCompletionError(
     'MALFORMED_RESPONSE',
-    'Groq returned an invalid readiness response',
+    'The AI service returned an invalid readiness response',
   );
 
 const issuePaths = (
@@ -452,7 +452,7 @@ export const generateReadinessAssessment = async (
     });
   } catch (error) {
     const code =
-      error instanceof GroqIntegrationError
+      error instanceof StructuredCompletionError
         ? error.code
         : 'unexpected_completion_error';
     const parsingFailure =

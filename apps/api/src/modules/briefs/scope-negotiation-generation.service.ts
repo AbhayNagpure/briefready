@@ -10,9 +10,9 @@ import {
   type ScopeNegotiationProposal,
 } from '../../contracts/http/scope-negotiation.js';
 import {
-  GroqIntegrationError,
+  StructuredCompletionError,
   requestStructuredJsonCompletion,
-} from '../../integrations/groq.js';
+} from '../../integrations/structured-completion.js';
 import {
   createScopeAnalysisFingerprint,
   detectScopeNegotiationFindings,
@@ -39,10 +39,10 @@ delete generatedJsonSchema.$schema;
 
 export const scopeNegotiationGenerationJsonSchema = generatedJsonSchema;
 
-const invalidResponse = (): GroqIntegrationError =>
-  new GroqIntegrationError(
+const invalidResponse = (): StructuredCompletionError =>
+  new StructuredCompletionError(
     'MALFORMED_RESPONSE',
-    'Groq returned an invalid scope negotiation response',
+    'The AI service returned an invalid scope negotiation response',
   );
 
 const negotiableRequirementIds = (analysis: AnalyzeResponse): Set<string> =>
@@ -173,7 +173,7 @@ export const generateScopeNegotiation = async (
   const context = buildNegotiationContext(analysis, deterministicFindings);
 
   if (negotiableRequirementIds(analysis).size === 0) {
-    throw new GroqIntegrationError(
+    throw new StructuredCompletionError(
       'INVALID_REQUEST',
       'Scope negotiation requires at least one confirmed deliverable',
     );
