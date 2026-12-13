@@ -121,12 +121,6 @@ export function useEditableAnalysis(
       ? analysis.clarificationQuestions
       : initialDraft.questions,
   );
-  const hasSavedEdits =
-    initialDraft !== null &&
-    (initialDraft.editedBriefFields.length > 0 ||
-      initialDraft.editedDeliverableKeys.length > 0 ||
-      initialDraft.editedQuestionKeys.length > 0);
-  const [isDirty, setIsDirty] = useState(hasSavedEdits);
   const editedBriefFields = useRef(
     new Set<BriefFieldKey>(initialDraft?.editedBriefFields ?? []),
   );
@@ -179,26 +173,12 @@ export function useEditableAnalysis(
     });
   }, [briefValues, deliverables, onDraftChange, questions]);
 
-  useEffect(() => {
-    if (!isDirty) {
-      return;
-    }
-
-    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-
-    window.addEventListener('beforeunload', warnBeforeUnload);
-    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
-  }, [isDirty]);
-
   const updateBriefField = useCallback((key: BriefFieldKey, value: string) => {
     editedBriefFields.current.add(key);
     setBriefValues((currentValues) => ({
       ...currentValues,
       [key]: value,
     }));
-    setIsDirty(true);
   }, []);
 
   const updateDeliverable = useCallback(
@@ -215,7 +195,6 @@ export function useEditableAnalysis(
           return { ...deliverable, ...updates };
         }),
       );
-      setIsDirty(true);
     },
     [],
   );
@@ -234,14 +213,19 @@ export function useEditableAnalysis(
           return { ...question, ...updates };
         }),
       );
-      setIsDirty(true);
     },
+    [],
+  );
+
+  const isBriefFieldEdited = useCallback(
+    (key: BriefFieldKey) => editedBriefFields.current.has(key),
     [],
   );
 
   return {
     briefValues,
     deliverables,
+    isBriefFieldEdited,
     questions,
     updateBriefField,
     updateDeliverable,

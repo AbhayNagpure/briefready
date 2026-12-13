@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { AutoResizeTextarea } from '../../../components/ui/AutoResizeTextarea';
 import { Button } from '../../../components/ui/Button';
@@ -29,6 +29,7 @@ import {
 } from '../../../lib/language';
 import {
   briefFieldGroupsFor,
+  editableBriefFieldStatus,
   formatBriefForCopy,
   formatDeliverablesForCopy,
   formatQuestionsForCopy,
@@ -37,12 +38,17 @@ import {
   type BriefFieldKey,
   type ScopePriorityAssignments,
 } from '../output-formatters';
-import type { ScopeNegotiationDraft } from '../draft-storage';
+import type {
+  ProjectDraftSaveStatus,
+  ScopeNegotiationDraft,
+} from '../draft-storage';
 import type { EditableAcceptanceCriterion } from '../readiness-state';
 import type { useEditableAnalysis } from '../useEditableAnalysis';
 import { ClarificationFlow } from './ClarificationFlow';
+import { DraftSaveIndicator } from './DraftSaveIndicator';
 import { ScopeNegotiationPanel } from './ScopeNegotiationPanel';
 import { ReadinessPanel } from './ReadinessPanel';
+import { nextWorkspaceTabIndex } from './workspace-tabs';
 
 type OutputSection =
   'brief' | 'deliverables' | 'questions' | 'scope' | 'readiness';
@@ -74,6 +80,7 @@ const copyText = async (text: string): Promise<void> => {
 type OutputEditorProps = {
   analysis: AnalyzeResponse;
   clarificationError: string | null;
+  draftSaveStatus: ProjectDraftSaveStatus;
   editor: ReturnType<typeof useEditableAnalysis>;
   interviewSnapshot: InterviewSnapshot | null;
   isApplyingScope: boolean;
@@ -189,6 +196,7 @@ function BriefValueDisplay({
 export function OutputEditor({
   analysis,
   clarificationError,
+  draftSaveStatus,
   editor,
   interviewSnapshot,
   isApplyingScope,
@@ -257,6 +265,16 @@ export function OutputEditor({
       icon: CircleDashed,
       label: copy.output.missing,
     },
+    edited: {
+      className: 'text-accent',
+      icon: Pencil,
+      label: copy.output.edited,
+    },
+    incomplete: {
+      className: 'text-caution',
+      icon: CircleDashed,
+      label: copy.output.incomplete,
+    },
   } as const;
   const resultCopy = uiCopy[analysis.language];
   const briefFieldGroups = briefFieldGroupsFor(language);
@@ -269,6 +287,7 @@ export function OutputEditor({
   const [collapsedBriefGroups, setCollapsedBriefGroups] = useState<
     ReadonlySet<number>
   >(() => new Set());
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const currentQuestions = analysis.clarificationQuestions;
   const canOpenInterview =
     interviewSnapshot?.phase === 'reviewing' ||
@@ -277,11 +296,18 @@ export function OutputEditor({
   const sectionText = () => {
     switch (activeSection) {
       case 'brief':
-        return formatBriefForCopy(analysis.brief, editor.briefValues, language);
+        return formatBriefForCopy(
+          analysis.brief,
+          editor.briefValues,
+          analysis.language,
+        );
       case 'deliverables':
-        return formatDeliverablesForCopy(editor.deliverables, language);
+        return formatDeliverablesForCopy(
+          editor.deliverables,
+          analysis.language,
+        );
       case 'questions':
-        return formatQuestionsForCopy(editor.questions, language);
+        return formatQuestionsForCopy(editor.questions, analysis.language);
       case 'scope':
         return editor.briefValues.scope;
       case 'readiness':
@@ -291,7 +317,7 @@ export function OutputEditor({
               analysis,
               readinessAssessment,
               readinessCriteria,
-              language,
+              analysis.language,
               editor.deliverables,
               readinessAssessment.acceptanceCriteriaApproved &&
                 !hasReadinessEdits,
@@ -359,8 +385,9 @@ export function OutputEditor({
           analysis,
           proposal,
           priorities,
-          language,
+          analysis.language,
           editor.deliverables,
+          scopeDraft?.status ?? 'draft',
         ),
       );
       return true;
@@ -385,7 +412,7 @@ export function OutputEditor({
           analysis,
           readinessAssessment,
           readinessCriteria,
-          language,
+          analysis.language,
           editor.deliverables,
           readinessAssessment.acceptanceCriteriaApproved && !hasReadinessEdits,
         ),
@@ -404,9 +431,16 @@ export function OutputEditor({
       <div className="p-5 sm:p-6">
         <div className="output-editor__toolbar sticky top-16 z-20 -mx-5 -mt-5 bg-surface px-5 pt-5 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <h2 id="output-heading" className="text-lg font-semibold">
-              {copy.workspace.title}
-            </h2>
+            <div className="min-w-0">
+              <h2 id="output-heading" className="text-lg font-semibold">
+                {copy.workspace.title}
+              </h2>
+              <DraftSaveIndicator
+                className="mt-1"
+                language={language}
+                status={draftSaveStatus}
+              />
+            </div>
             {!isClarificationOpen ? (
               <div className="flex flex-wrap gap-2">
                 {canOpenInterview ? (
@@ -453,20 +487,47 @@ export function OutputEditor({
               role="tablist"
               aria-label={copy.output.sectionsLabel}
             >
-              {sections.map(({ id, label, icon: Icon }) => (
+              {sections.map(({ id, label, icon: Icon }, index) => (
                 <button
                   key={id}
+                  ref={(element) => {
+                    tabRefs.current[index] = element;
+                  }}
                   id={`${id}-tab`}
                   type="button"
                   role="tab"
+                  tabIndex={activeSection === id ? 0 : -1}
                   aria-selected={activeSection === id}
                   aria-controls={`${id}-panel`}
-                  className={`flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors duration-150 ${
+                  className={`flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
                     activeSection === id
                       ? 'border-accent text-foreground'
                       : 'border-transparent text-text-secondary hover:border-border-strong hover:text-foreground'
                   }`}
                   onClick={() => selectSection(id)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key !== 'ArrowLeft' &&
+                      event.key !== 'ArrowRight' &&
+                      event.key !== 'Home' &&
+                      event.key !== 'End'
+                    ) {
+                      return;
+                    }
+
+                    event.preventDefault();
+                    const nextIndex = nextWorkspaceTabIndex(
+                      index,
+                      event.key,
+                      sections.length,
+                    );
+                    const nextSection = sections[nextIndex];
+                    if (nextSection === undefined) {
+                      return;
+                    }
+                    selectSection(nextSection.id);
+                    tabRefs.current[nextIndex]?.focus();
+                  }}
                 >
                   <Icon
                     aria-hidden="true"
@@ -545,9 +606,14 @@ export function OutputEditor({
             <div id="brief-panel" role="tabpanel" aria-labelledby="brief-tab">
               {briefFieldGroups.map((group, groupIndex) => {
                 const isOpen = !collapsedBriefGroups.has(groupIndex);
-                const confirmedCount = group.fields.filter(
-                  ([key]) => analysis.brief[key].status === 'confirmed',
-                ).length;
+                const confirmedCount = group.fields.filter(([key]) => {
+                  const status = editableBriefFieldStatus(
+                    analysis.brief[key].status,
+                    editor.briefValues[key],
+                    editor.isBriefFieldEdited(key),
+                  );
+                  return status === 'confirmed' || status === 'edited';
+                }).length;
                 const groupContentId = `brief-group-${groupIndex}-content`;
 
                 return (
@@ -600,7 +666,12 @@ export function OutputEditor({
                             const field = analysis.brief[key];
                             const isEditing = editingBriefField === key;
                             const value = editor.briefValues[key];
-                            const status = statusPresentation[field.status];
+                            const fieldStatus = editableBriefFieldStatus(
+                              field.status,
+                              value,
+                              editor.isBriefFieldEdited(key),
+                            );
+                            const status = statusPresentation[fieldStatus];
                             const StatusIcon = status.icon;
                             const hasDisplayValue =
                               value.trim().length > 0 &&

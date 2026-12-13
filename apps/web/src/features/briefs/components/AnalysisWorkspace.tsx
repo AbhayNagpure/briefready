@@ -10,6 +10,7 @@ import type { ContentLanguage } from '../../../lib/language';
 import type { Theme } from '../../../lib/theme';
 import type {
   EditableAnalysisDraft,
+  ProjectDraftSaveStatus,
   ScopeNegotiationDraft,
 } from '../draft-storage';
 import { useEditableAnalysis } from '../useEditableAnalysis';
@@ -23,6 +24,7 @@ import { RequirementsPanel } from './RequirementsPanel';
 type AnalysisWorkspaceProps = {
   analysis: AnalyzeResponse;
   clarificationError: string | null;
+  draftSaveStatus: ProjectDraftSaveStatus;
   editableAnalysis: EditableAnalysisDraft | null;
   interviewSnapshot: InterviewSnapshot | null;
   isApplyingScope: boolean;
@@ -63,6 +65,7 @@ type AnalysisWorkspaceProps = {
 export function AnalysisWorkspace({
   analysis,
   clarificationError,
+  draftSaveStatus,
   editableAnalysis,
   interviewSnapshot,
   isApplyingScope,
@@ -128,9 +131,16 @@ export function AnalysisWorkspace({
         theme={theme}
       />
       <main className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-5 px-4 py-5 sm:px-6 sm:py-6 lg:grid-cols-[minmax(19rem,0.72fr)_minmax(0,1.28fr)] lg:px-6">
+        <RequirementsPanel
+          contentLanguage={analysis.language}
+          originalRequest={analysis.originalRequest}
+          language={language}
+          requirements={analysis.requirements}
+        />
         <OutputEditor
           analysis={analysis}
           clarificationError={clarificationError}
+          draftSaveStatus={draftSaveStatus}
           editor={editor}
           interviewSnapshot={interviewSnapshot}
           isApplyingScope={isApplyingScope}
@@ -158,12 +168,6 @@ export function AnalysisWorkspace({
           scopeDraft={scopeDraft}
           scopeNegotiationError={scopeNegotiationError}
           onScopeDraftChange={onScopeDraftChange}
-        />
-        <RequirementsPanel
-          contentLanguage={analysis.language}
-          originalRequest={analysis.originalRequest}
-          language={language}
-          requirements={analysis.requirements}
         />
       </main>
     </div>

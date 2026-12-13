@@ -9,6 +9,7 @@ import type {
 import { TO_BE_CONFIRMED } from '../../lib/briefs-api';
 import {
   createEditableBriefValues,
+  editableBriefFieldStatus,
   formatBriefForCopy,
   formatAcceptanceChecklistForCopy,
   formatDeliverablesForCopy,
@@ -218,6 +219,19 @@ const question = (
 });
 
 describe('formatBriefForCopy', () => {
+  it('distinguishes canonical, manual and incomplete brief values', () => {
+    expect(
+      editableBriefFieldStatus('confirmed', 'Confirmed value', false),
+    ).toBe('confirmed');
+    expect(editableBriefFieldStatus('missing', 'Added by the user', true)).toBe(
+      'edited',
+    );
+    expect(editableBriefFieldStatus('confirmed', '', true)).toBe('incomplete');
+    expect(editableBriefFieldStatus('missing', TO_BE_CONFIRMED, false)).toBe(
+      'missing',
+    );
+  });
+
   it('creates a detailed, shareable brief without internal metadata', () => {
     const brief = createBrief({
       projectName: { status: 'confirmed', value: 'Rao Bakery Website' },
@@ -406,6 +420,22 @@ Budget: ₹15,000
     expect(output).toContain('Use a clean layout with large product photos.');
     expect(output).not.toContain('- What is included');
     expect(output).not.toContain('- Design');
+  });
+
+  it('moves an emptied confirmed field into pending decisions', () => {
+    const brief = createBrief({
+      summary: {
+        status: 'confirmed',
+        value: 'Create a small business website.',
+      },
+    });
+    const values = valuesFor(brief, { summary: '' });
+
+    const output = formatBriefForCopy(brief, values);
+
+    expect(output).not.toContain('Create a small business website.');
+    expect(output).toContain('1. Pending Decisions');
+    expect(output).toContain('\n- Summary\n');
   });
 
   it('does not repeat labels already present in edited values', () => {
@@ -643,7 +673,7 @@ describe('formatScopeProposalForCopy', () => {
       'Optional\n- Payment setup\n  Accept online payments.',
     );
     expect(output).toContain('Deferred\nNone');
-    expect(output).toContain('Status: Awaiting Client Approval');
+    expect(output).toContain('Status: Draft');
     expect(output).not.toContain('requirement-');
     expect(output).not.toContain('deliverable-');
   });
@@ -654,6 +684,8 @@ describe('formatScopeProposalForCopy', () => {
       proposal,
       proposal.priorities,
       'hinglish',
+      undefined,
+      'awaiting',
     );
 
     expect(output).toContain(

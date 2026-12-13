@@ -14,6 +14,8 @@ import {
   PROJECT_DRAFT_VERSION,
   readProjectDraft,
   saveProjectDraft,
+  shouldWarnAboutUnsavedDraft,
+  type ProjectDraftSaveStatus,
 } from './draft-storage';
 import type { RequesterRole } from './requester-role';
 import { useBriefAnalysis } from './useBriefAnalysis';
@@ -39,6 +41,8 @@ const runViewTransition = (update: () => void): void => {
 
 export function BriefReadyApp() {
   const [initialDraft] = useState(() => readProjectDraft());
+  const [draftSaveStatus, setDraftSaveStatus] =
+    useState<ProjectDraftSaveStatus>(initialDraft === null ? 'idle' : 'saved');
   const [requesterRole, setRequesterRole] = useState<RequesterRole>(
     initialDraft?.preferences.requesterRole ?? 'freelancer',
   );
@@ -90,24 +94,52 @@ export function BriefReadyApp() {
 
     if (!hasProject) {
       clearProjectDraft();
-      return;
+      const statusTimer = window.setTimeout(
+        () => setDraftSaveStatus('idle'),
+        0,
+      );
+      return () => window.clearTimeout(statusTimer);
     }
 
-    const save = () => {
-      saveProjectDraft({
+    const statusTimer = window.setTimeout(
+      () => setDraftSaveStatus('saving'),
+      0,
+    );
+    const save = (reportStatus = true) => {
+      const saved = saveProjectDraft({
         version: PROJECT_DRAFT_VERSION,
         preferences: { language, requesterRole, theme },
         project: recoverableProject,
       });
+
+      if (reportStatus) {
+        setDraftSaveStatus(saved ? 'saved' : 'error');
+      }
     };
-    const saveTimer = window.setTimeout(save, 200);
-    window.addEventListener('pagehide', save);
+    const saveTimer = window.setTimeout(() => save(), 200);
+    const saveBeforeLeaving = () => save(false);
+    window.addEventListener('pagehide', saveBeforeLeaving);
 
     return () => {
+      window.clearTimeout(statusTimer);
       window.clearTimeout(saveTimer);
-      window.removeEventListener('pagehide', save);
+      window.removeEventListener('pagehide', saveBeforeLeaving);
     };
   }, [language, recoverableProject, requesterRole, theme]);
+
+  useEffect(() => {
+    if (!shouldWarnAboutUnsavedDraft(draftSaveStatus)) {
+      return;
+    }
+
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [draftSaveStatus]);
 
   useLayoutEffect(() => {
     applyTheme(theme);
@@ -143,6 +175,7 @@ export function BriefReadyApp() {
       <AnalysisWorkspace
         analysis={analysis}
         clarificationError={clarificationError}
+        draftSaveStatus={draftSaveStatus}
         editableAnalysis={editableAnalysis}
         interviewSnapshot={interviewSnapshot}
         isApplyingScope={isApplyingScope}
@@ -182,6 +215,7 @@ export function BriefReadyApp() {
   return (
     <RequestInputScreen
       error={error}
+      draftSaveStatus={draftSaveStatus}
       isLoading={isLoading}
       language={language}
       onAnalyze={analyze}

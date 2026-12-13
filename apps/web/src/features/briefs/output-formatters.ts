@@ -45,6 +45,8 @@ export const briefFieldDefinitions: ReadonlyArray<BriefFieldDefinition> =
 export type EditableBriefValues = Record<BriefFieldKey, string>;
 export type EditableDeliverable = Deliverable & { completed: boolean };
 export type EditableQuestion = ClarificationQuestion;
+export type EditableBriefFieldStatus =
+  ProjectBrief[BriefFieldKey]['status'] | 'edited' | 'incomplete';
 
 type ScopeProposal = ScopeNegotiation['proposals'][number];
 export type ScopePriorityAssignments = ScopeProposal['priorities'];
@@ -177,6 +179,22 @@ const cleanLines = (lines: readonly string[]): string =>
 const isPendingPlaceholder = (value: string): boolean =>
   pendingPlaceholders.has(value.trim());
 
+export const editableBriefFieldStatus = (
+  canonicalStatus: ProjectBrief[BriefFieldKey]['status'],
+  value: string,
+  wasEdited: boolean,
+): EditableBriefFieldStatus => {
+  const cleanedValue = cleanText(value);
+
+  if (cleanedValue.length === 0 || isPendingPlaceholder(cleanedValue)) {
+    return wasEdited || canonicalStatus === 'confirmed'
+      ? 'incomplete'
+      : canonicalStatus;
+  }
+
+  return wasEdited ? 'edited' : canonicalStatus;
+};
+
 type ParsedBriefValue = {
   confirmed: string;
   unresolved: string;
@@ -195,7 +213,11 @@ const negotiationDocumentCopy = {
     benefit: 'Benefit',
     compromise: 'Compromise',
     none: 'None',
-    status: 'Status: Awaiting Client Approval',
+    status: {
+      draft: 'Status: Draft',
+      awaiting: 'Status: Awaiting Client Approval',
+      agreed: 'Status: Agreed',
+    },
     closing: 'Please review this scope and confirm if we should proceed.',
   },
   hinglish: {
@@ -209,7 +231,11 @@ const negotiationDocumentCopy = {
     benefit: 'Faayda',
     compromise: 'Compromise',
     none: 'Koi item nahi',
-    status: 'Status: Client Approval ka Wait Hai',
+    status: {
+      draft: 'Status: Draft',
+      awaiting: 'Status: Client Approval ka Wait Hai',
+      agreed: 'Status: Agreed',
+    },
     closing:
       'Please scope check karke confirm karein ki hum proceed kar sakte hain.',
   },
@@ -256,7 +282,7 @@ const parseBriefValue = (
     return {
       confirmed: '',
       unresolved: '',
-      needsDecision: field.status !== 'confirmed',
+      needsDecision: true,
     };
   }
 
@@ -591,6 +617,7 @@ export const formatScopeProposalForCopy = (
     EditableDeliverable,
     'description' | 'name' | 'requirementIds'
   >[] = analysis.deliverables,
+  status: 'agreed' | 'awaiting' | 'draft' = 'draft',
 ): string => {
   const copy = negotiationDocumentCopy[language];
   const prioritiesByRequirementId = new Map(
@@ -637,7 +664,7 @@ export const formatScopeProposalForCopy = (
     `${copy.original}\n${originalScope.join('\n')}`,
     `${copy.proposed}\n\n${proposedScope.join('\n\n')}`,
     `${copy.tradeoffs}\n${tradeoffs.join('\n\n')}`,
-    copy.status,
+    copy.status[status],
     copy.closing,
   ].join('\n\n');
 };

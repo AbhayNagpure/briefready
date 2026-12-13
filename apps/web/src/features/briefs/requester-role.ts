@@ -20,3 +20,9 @@ export const requesterRoleContent = uiCopy.english.role satisfies Record<
 
 export const requesterRoleContentFor = (language: ContentLanguage) =>
   uiCopy[language].role;
+
+export const shouldConfirmExampleReplacement = (
+  currentRequest: string,
+  exampleRequest: string,
+): boolean =>
+  currentRequest.trim().length > 0 && currentRequest !== exampleRequest;

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { requesterRoleContent } from './requester-role';
+import {
+  requesterRoleContent,
+  shouldConfirmExampleReplacement,
+} from './requester-role';
 
 describe('requester role content', () => {
   it('provides the approved freelancer experience', () => {
@@ -28,5 +31,16 @@ describe('requester role content', () => {
     );
     expect(requesterRoleContent.freelancer.helperText).not.toBe('');
     expect(requesterRoleContent.client.helperText).not.toBe('');
+  });
+
+  it('requires confirmation before replacing existing input with an example', () => {
+    const example = requesterRoleContent.freelancer.exampleRequest;
+
+    expect(shouldConfirmExampleReplacement('', example)).toBe(false);
+    expect(shouldConfirmExampleReplacement('   ', example)).toBe(false);
+    expect(shouldConfirmExampleReplacement(example, example)).toBe(false);
+    expect(
+      shouldConfirmExampleReplacement('Keep my existing request', example),
+    ).toBe(true);
   });
 });

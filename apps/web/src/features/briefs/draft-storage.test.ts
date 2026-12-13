@@ -4,10 +4,12 @@ import type { AnalyzeResponse } from '../../lib/briefs-api';
 import { createEditableBriefValues } from './output-formatters';
 import {
   clearProjectDraft,
+  markScopeDraftAsSent,
   PROJECT_DRAFT_STORAGE_KEY,
   PROJECT_DRAFT_VERSION,
   readProjectDraft,
   saveProjectDraft,
+  shouldWarnAboutUnsavedDraft,
   type ProjectDraft,
 } from './draft-storage';
 
@@ -316,6 +318,27 @@ describe('project draft storage', () => {
     expect(readProjectDraft(unavailableStorage)).toBeNull();
     expect(saveProjectDraft(createDraft(), unavailableStorage)).toBe(false);
     expect(clearProjectDraft(unavailableStorage)).toBe(false);
+  });
+
+  it('warns only while a draft is unsaved or persistence has failed', () => {
+    expect(shouldWarnAboutUnsavedDraft('idle')).toBe(false);
+    expect(shouldWarnAboutUnsavedDraft('saved')).toBe(false);
+    expect(shouldWarnAboutUnsavedDraft('saving')).toBe(true);
+    expect(shouldWarnAboutUnsavedDraft('error')).toBe(true);
+  });
+
+  it('marks a scope proposal as sent only through the explicit transition', () => {
+    const draft = createDraft().project.scopeDraft;
+    expect(draft).not.toBeNull();
+    if (draft === null) {
+      return;
+    }
+
+    expect(draft.status).toBe('awaiting');
+    expect(markScopeDraftAsSent({ ...draft, status: 'draft' })).toEqual({
+      ...draft,
+      status: 'awaiting',
+    });
   });
 
   it('rejects mismatched project state before writing it', () => {

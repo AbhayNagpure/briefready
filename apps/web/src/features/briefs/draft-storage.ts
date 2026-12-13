@@ -313,6 +313,15 @@ export type EditableAnalysisDraft = z.infer<typeof editableAnalysisDraftSchema>;
 export type ScopeNegotiationDraft = z.infer<typeof scopeNegotiationDraftSchema>;
 export type ProjectDraft = z.infer<typeof projectDraftSchema>;
 export type RecoverableProjectState = ProjectDraft['project'];
+export type ProjectDraftSaveStatus = 'error' | 'idle' | 'saved' | 'saving';
+
+export const shouldWarnAboutUnsavedDraft = (
+  status: ProjectDraftSaveStatus,
+): boolean => status === 'saving' || status === 'error';
+
+export const markScopeDraftAsSent = (
+  draft: ScopeNegotiationDraft,
+): ScopeNegotiationDraft => ({ ...draft, status: 'awaiting' });
 
 type BrowserStorage = Pick<Storage, 'getItem' | 'removeItem' | 'setItem'>;
 

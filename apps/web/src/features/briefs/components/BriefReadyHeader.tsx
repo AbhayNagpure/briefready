@@ -29,15 +29,15 @@ export function BriefReadyHeader({
   if (appearance === 'input') {
     return (
       <header className="bg-transparent">
-        <div className="mx-auto flex h-16 w-full max-w-[760px] items-center justify-between px-4 sm:px-8">
+        <div className="mx-auto flex h-16 w-full max-w-[760px] items-center justify-between gap-2 px-3 sm:px-8">
           <span
-            className="text-xl font-semibold leading-none tracking-[-0.025em] text-foreground sm:text-2xl"
+            className="text-lg font-semibold leading-none tracking-[-0.025em] text-foreground sm:text-2xl"
             aria-label="BriefReady"
           >
             Brief<span className="text-accent">Ready.</span>
           </span>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <LanguageSelector language={language} onChange={onLanguageChange} />
             {onStartNew ? (
               <div className="relative">
@@ -62,20 +62,20 @@ export function BriefReadyHeader({
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background">
-      <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between px-5 sm:px-8">
+      <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-8">
         <span
-          className="text-xl font-semibold leading-none tracking-[-0.025em]"
+          className="text-lg font-semibold leading-none tracking-[-0.025em] sm:text-xl"
           aria-label="BriefReady"
         >
           Brief<span className="text-accent">Ready.</span>
         </span>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <LanguageSelector language={language} onChange={onLanguageChange} />
           {onStartNew ? (
             <div className="relative">
               <Button
-                className="h-9 px-3 sm:px-4"
+                className="size-9 min-h-9 min-w-9 px-0 sm:w-auto sm:px-4"
                 variant="secondary"
                 aria-label={copy.header.newBrief}
                 onClick={onStartNew}
@@ -107,14 +107,14 @@ function LanguageSelector({ language, onChange }: LanguageSelectorProps) {
 
   return (
     <fieldset
-      className="language-selector flex h-10 items-center gap-0.5 rounded-lg border border-border p-1"
+      className="language-selector flex h-9 items-center gap-0.5 rounded-lg border border-border p-1 sm:h-10"
       aria-label={copy.header.languageLabel}
     >
       <legend className="sr-only">{copy.header.languageLabel}</legend>
       {(['english', 'hinglish'] as const).map((option) => (
         <label
           key={option}
-          className="language-selector__option flex h-8 cursor-pointer items-center rounded-md px-2 text-xs font-medium sm:px-2.5"
+          className="language-selector__option flex h-7 cursor-pointer items-center rounded-md px-1.5 text-xs font-medium sm:h-8 sm:px-2.5"
           data-selected={language === option}
         >
           <input
@@ -122,10 +122,18 @@ function LanguageSelector({ language, onChange }: LanguageSelectorProps) {
             className="sr-only"
             name="contentLanguage"
             value={option}
+            aria-label={copy.header[option]}
             checked={language === option}
             onChange={() => onChange(option)}
           />
-          {option === 'english' ? 'EN' : 'Hinglish'}
+          {option === 'english' ? (
+            'EN'
+          ) : (
+            <>
+              <span className="sm:hidden">HI</span>
+              <span className="hidden sm:inline">Hinglish</span>
+            </>
+          )}
         </label>
       ))}
     </fieldset>

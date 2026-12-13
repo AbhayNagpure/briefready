@@ -5,12 +5,19 @@ import { AutoResizeTextarea } from '../../../components/ui/AutoResizeTextarea';
 import { Button } from '../../../components/ui/Button';
 import { uiCopy, type ContentLanguage } from '../../../lib/language';
 import type { Theme } from '../../../lib/theme';
-import { requesterRoleContentFor, type RequesterRole } from '../requester-role';
+import type { ProjectDraftSaveStatus } from '../draft-storage';
+import {
+  requesterRoleContentFor,
+  shouldConfirmExampleReplacement,
+  type RequesterRole,
+} from '../requester-role';
 import { BriefReadyHeader } from './BriefReadyHeader';
+import { DraftSaveIndicator } from './DraftSaveIndicator';
 import { RequesterRoleSelector } from './RequesterRoleSelector';
 
 type RequestInputScreenProps = {
   error: string | null;
+  draftSaveStatus: ProjectDraftSaveStatus;
   isLoading: boolean;
   language: ContentLanguage;
   onAnalyze: () => Promise<void>;
@@ -25,6 +32,7 @@ type RequestInputScreenProps = {
 
 export function RequestInputScreen({
   error,
+  draftSaveStatus,
   isLoading,
   language,
   onAnalyze,
@@ -46,6 +54,17 @@ export function RequestInputScreen({
     if (canSubmit) {
       void onAnalyze();
     }
+  };
+
+  const useExample = () => {
+    if (
+      shouldConfirmExampleReplacement(request, content.exampleRequest) &&
+      !window.confirm(copy.input.replaceExample)
+    ) {
+      return;
+    }
+
+    onRequestChange(content.exampleRequest);
   };
 
   return (
@@ -118,7 +137,7 @@ export function RequestInputScreen({
                     type="button"
                     className="input-page__example h-9 shrink-0 whitespace-nowrap rounded-md px-2 text-xs font-medium disabled:cursor-not-allowed sm:h-10 sm:rounded-lg sm:px-3 sm:text-sm"
                     disabled={isLoading}
-                    onClick={() => onRequestChange(content.exampleRequest)}
+                    onClick={useExample}
                   >
                     {copy.input.useExample}
                   </button>
@@ -177,6 +196,12 @@ export function RequestInputScreen({
               />
               {copy.input.privacy}
             </p>
+
+            <DraftSaveIndicator
+              className="mt-2"
+              language={language}
+              status={draftSaveStatus}
+            />
 
             <p className="sr-only" aria-live="polite">
               {isLoading ? copy.input.loadingAnnouncement : ''}

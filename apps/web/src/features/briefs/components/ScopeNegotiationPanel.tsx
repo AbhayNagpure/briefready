@@ -4,6 +4,7 @@ import {
   Clock3,
   Copy,
   RefreshCw,
+  Send,
   WalletCards,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -14,7 +15,10 @@ import type {
   ScopeNegotiation,
 } from '../../../lib/briefs-api';
 import { uiCopy, type ContentLanguage } from '../../../lib/language';
-import type { ScopeNegotiationDraft } from '../draft-storage';
+import {
+  markScopeDraftAsSent,
+  type ScopeNegotiationDraft,
+} from '../draft-storage';
 import type {
   EditableDeliverable,
   ScopePriorityAssignments,
@@ -509,13 +513,6 @@ export function ScopeNegotiationPanel({
                       void onCopy(selectedProposal.id, priorities).then(
                         (copied) => {
                           setCopyResult(copied ? 'copied' : 'error');
-                          if (copied) {
-                            onScopeDraftChange({
-                              selectedProposalId: selectedProposal.id,
-                              priorities,
-                              status: 'awaiting',
-                            });
-                          }
                         },
                       );
                     }}
@@ -525,6 +522,22 @@ export function ScopeNegotiationPanel({
                     {copyResult === 'copied'
                       ? copy.copiedProposal
                       : copy.copyProposal}
+                  </Button>
+                  <Button
+                    disabled={isBusy || status !== 'draft'}
+                    onClick={() =>
+                      onScopeDraftChange(
+                        markScopeDraftAsSent({
+                          selectedProposalId: selectedProposal.id,
+                          priorities,
+                          status: 'draft',
+                        }),
+                      )
+                    }
+                    variant="secondary"
+                  >
+                    <Send aria-hidden="true" />
+                    {status === 'draft' ? copy.markSent : copy.markedSent}
                   </Button>
                   <Button
                     disabled={isBusy}

@@ -54,12 +54,18 @@ const english = {
   },
   input: {
     useExample: 'Example',
+    replaceExample: 'Replace what you wrote with the example?',
     roleMenuLabel: 'Choose who is writing',
     freelancer: 'Freelancer',
     client: 'Client',
     privacy:
       'Drafts are saved on this device. Requests may be processed by Groq, Gemini or OpenRouter. Do not include confidential client details.',
     loadingAnnouncement: 'Working on your request',
+  },
+  draft: {
+    saving: 'Saving…',
+    saved: 'Saved on this device',
+    saveFailed: 'Not saved. Keep this page open and try again.',
   },
   role: {
     freelancer: {
@@ -116,6 +122,8 @@ const english = {
     scopePlan: 'Scope plan',
     readiness: 'Readiness',
     ready: 'Ready',
+    edited: 'Edited by you',
+    incomplete: 'Incomplete',
     unclear: 'Needs an answer',
     missing: 'Not shared',
     copyError: 'Copy did not work. Select the text and copy it.',
@@ -207,6 +215,8 @@ const english = {
     statusLabel: 'Proposal status',
     copyProposal: 'Copy proposal',
     copiedProposal: 'Proposal copied',
+    markSent: 'Mark as sent',
+    markedSent: 'Marked as sent',
     copyFailed: 'Copy did not work. Please try again.',
     agree: 'Mark as agreed',
     confirmAgreement: 'Confirm agreed scope?',
@@ -374,12 +384,18 @@ const hinglish = {
   },
   input: {
     useExample: 'Example',
+    replaceExample: 'Jo aapne likha hai use example se replace karein?',
     roleMenuLabel: 'Kaun likh raha hai',
     freelancer: 'Freelancer',
     client: 'Client',
     privacy:
       'Draft is device par save hota hai. Request Groq, Gemini ya OpenRouter process kar sakte hain. Confidential client details share na karein.',
     loadingAnnouncement: 'Aapki request check ho rahi hai',
+  },
+  draft: {
+    saving: 'Save ho raha hai…',
+    saved: 'Is device par save hai',
+    saveFailed: 'Save nahi hua. Page open rakhein aur phir try karein.',
   },
   role: {
     freelancer: {
@@ -437,6 +453,8 @@ const hinglish = {
     scopePlan: 'Scope plan',
     readiness: 'Readiness',
     ready: 'Ready',
+    edited: 'Aapne edit kiya',
+    incomplete: 'Adhoora',
     unclear: 'Answer chahiye',
     missing: 'Nahi bataya',
     copyError: 'Copy nahi hua. Text select karke copy karein.',
@@ -529,6 +547,8 @@ const hinglish = {
     statusLabel: 'Proposal status',
     copyProposal: 'Proposal copy karein',
     copiedProposal: 'Proposal copy ho gaya',
+    markSent: 'Bheja hua mark karein',
+    markedSent: 'Bheja hua mark kiya',
     copyFailed: 'Copy nahi hua. Phir try karein.',
     agree: 'Agreed mark karein',
     confirmAgreement: 'Agreed scope confirm karein?',
