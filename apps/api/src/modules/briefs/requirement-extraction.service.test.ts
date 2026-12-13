@@ -206,9 +206,10 @@ describe('extractRequirements', () => {
     },
   );
 
-  it('places the active requirement and question first without dropping identifiers', async () => {
+  it('prioritizes the active decision without duplicating its question', async () => {
     const activeRequirementId = 'requirement-active';
     const activeQuestionId = 'question-active';
+    const completeEarlierAnswer = `Keep this evidence complete: ${'detail '.repeat(120)}`;
     const requirements = [
       ...Array.from({ length: 50 }, (_, index) => ({
         id: `requirement-${index + 1}`,
@@ -246,7 +247,15 @@ describe('extractRequirements', () => {
     ];
     const adaptiveContext: AdaptiveExtractionContext = {
       requirements,
-      answerHistory: [],
+      answerHistory: [
+        {
+          id: 'client-answer-earlier',
+          questionId: 'question-earlier',
+          question: 'What details did the client provide earlier?',
+          status: 'answered',
+          answer: completeEarlierAnswer,
+        },
+      ],
       remainingQuestions,
       skippedQuestions: [],
       activeRequirementId,
@@ -275,18 +284,31 @@ describe('extractRequirements', () => {
     ).toBe(buildAdaptiveRequirementClarificationSystemPrompt('english'));
     expect(
       requestStructuredJsonCompletionMock.mock.calls[0]?.[0].systemInstructions,
-    ).toContain('the first operation must update the active requirement');
+    ).toContain('first update its supplied requirement ID');
     const serializedContext = contextMessage.slice(
       contextMessage.indexOf('\n') + 1,
     );
     const parsedContext = JSON.parse(serializedContext) as {
+      active: { questionId: string; requirementId: string };
+      previousAnswers: { id: string; answer: string }[];
       requirements: { id: string }[];
       remainingDecisions: { id: string }[];
     };
+    expect(parsedContext.active).toMatchObject({
+      questionId: activeQuestionId,
+      requirementId: activeRequirementId,
+    });
     expect(parsedContext.requirements[0]?.id).toBe(activeRequirementId);
-    expect(parsedContext.remainingDecisions[0]?.id).toBe(activeQuestionId);
     expect(parsedContext.requirements).toHaveLength(51);
-    expect(parsedContext.remainingDecisions).toHaveLength(51);
+    expect(parsedContext.previousAnswers).toContainEqual({
+      id: 'client-answer-earlier',
+      question: 'What details did the client provide earlier?',
+      answer: completeEarlierAnswer,
+    });
+    expect(parsedContext.remainingDecisions).toHaveLength(50);
+    expect(parsedContext.remainingDecisions).not.toContainEqual(
+      expect.objectContaining({ id: activeQuestionId }),
+    );
   });
 
   it('rejects oversized adaptive context without truncating identifiers or calling the provider', async () => {

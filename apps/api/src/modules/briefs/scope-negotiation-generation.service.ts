@@ -57,10 +57,7 @@ const separatelyGroupedCategories = new Set([
   'technical',
 ]);
 
-const buildNegotiationContext = (
-  analysis: AnalyzeResponse,
-  deterministicFindings: ScopeNegotiation['findings'],
-): string => {
+const buildNegotiationContext = (analysis: AnalyzeResponse): string => {
   const negotiableIds = negotiableRequirementIds(analysis);
   const summarize = ({
     id,
@@ -110,9 +107,11 @@ const buildNegotiationContext = (
     prioritizableRequirements,
     supportingConfirmedRequirements,
     constraintDecisions,
-    exclusions: analysis.brief.exclusions,
+    exclusions:
+      analysis.brief.exclusions.status === 'confirmed'
+        ? analysis.brief.exclusions.value
+        : null,
     unresolvedDecisions,
-    deterministicFindings,
   });
 };
 
@@ -170,7 +169,7 @@ export const generateScopeNegotiation = async (
 ): Promise<ScopeNegotiation> => {
   const { analysis } = scopeNegotiationRequestSchema.parse(input);
   const deterministicFindings = detectScopeNegotiationFindings(analysis);
-  const context = buildNegotiationContext(analysis, deterministicFindings);
+  const context = buildNegotiationContext(analysis);
 
   if (negotiableRequirementIds(analysis).size === 0) {
     throw new StructuredCompletionError(

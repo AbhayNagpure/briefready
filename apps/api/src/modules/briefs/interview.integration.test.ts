@@ -338,13 +338,11 @@ describe('adaptive interview clarification integration', () => {
     const secondProviderRequest =
       requestStructuredJsonCompletionMock.mock.calls[1]?.[0];
     expect(secondProviderRequest.systemInstructions).toContain(
-      'Do not ask a semantically equivalent version of an earlier question',
+      'Do not repeat answered or skipped questions',
     );
     expect(secondProviderRequest.userMessages).toEqual(
       expect.arrayContaining([
-        expect.stringContaining(
-          'Adaptive interview context (requirement and question summaries are not evidence',
-        ),
+        expect.stringContaining('Adaptive interview context JSON:'),
         expect.stringContaining(bookingQuestion.question),
       ]),
     );

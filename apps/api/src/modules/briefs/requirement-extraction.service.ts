@@ -31,7 +31,6 @@ const adaptiveRequirementExtractionResponse = {
   schema: adaptiveRequirementExtractionJsonSchema,
 };
 
-const MAX_CONTEXT_TEXT_LENGTH = 600;
 const MAX_ADAPTIVE_CONTEXT_MESSAGE_LENGTH = 48_000;
 
 export type RequirementExtractionClientAnswer = {
@@ -57,11 +56,6 @@ export type RequirementExtractionOptions = {
   adaptiveContext?: AdaptiveExtractionContext;
 };
 
-const compactText = (value: string): string =>
-  value.length <= MAX_CONTEXT_TEXT_LENGTH
-    ? value
-    : `${value.slice(0, MAX_CONTEXT_TEXT_LENGTH)}…`;
-
 const prioritizeById = <Item extends { id: string }>(
   items: readonly Item[],
   activeId: string,
@@ -73,11 +67,16 @@ const prioritizeById = <Item extends { id: string }>(
 const buildAdaptiveContextMessage = (
   context: AdaptiveExtractionContext,
 ): string => {
+  const activeQuestion = context.remainingQuestions.find(
+    ({ id }) => id === context.activeQuestionId,
+  );
   const serializedContext = JSON.stringify({
     active: {
       requirementId: context.activeRequirementId,
       questionId: context.activeQuestionId,
-      authorizedRequirementIds: context.activeQuestionRequirementIds,
+      question: activeQuestion?.question,
+      priority: activeQuestion?.priority,
+      requirementIds: context.activeQuestionRequirementIds,
     },
     requirements: prioritizeById(
       context.requirements,
@@ -86,33 +85,32 @@ const buildAdaptiveContextMessage = (
       id,
       category,
       status,
-      value: compactText(value),
+      value,
     })),
-    previousAnswers: context.answerHistory.map(
-      ({ id, questionId, question, answer }) => ({
-        id,
-        questionId,
-        question: compactText(question),
-        answer: compactText(answer),
-      }),
-    ),
+    previousAnswers: context.answerHistory.map(({ id, question, answer }) => ({
+      id,
+      question,
+      answer,
+    })),
     remainingDecisions: prioritizeById(
       context.remainingQuestions,
       context.activeQuestionId,
-    ).map(({ id, question, priority, requirementIds }) => ({
-      id,
-      question: compactText(question),
-      priority,
-      requirementIds,
-    })),
+    )
+      .filter(({ id }) => id !== context.activeQuestionId)
+      .map(({ id, question, priority, requirementIds }) => ({
+        id,
+        question,
+        priority,
+        requirementIds,
+      })),
     skippedQuestions: context.skippedQuestions.map(
       ({ requirementId, questionKey }) => ({
         requirementId,
-        question: compactText(questionKey),
+        question: questionKey,
       }),
     ),
   });
-  const message = `Adaptive interview context (requirement and question summaries are not evidence; previousAnswers require an explicit source ID and exact quotation):\n${serializedContext}`;
+  const message = `Adaptive interview context JSON:\n${serializedContext}`;
 
   if (message.length > MAX_ADAPTIVE_CONTEXT_MESSAGE_LENGTH) {
     throw new StructuredCompletionError(
