@@ -168,14 +168,14 @@ describe('formatAcceptanceChecklistForCopy', () => {
       ],
     );
 
-    expect(output).toContain('Project Acceptance Checklist');
-    expect(output).toContain(
-      'Status: Blocked — important decisions are still open',
-    );
+    expect(output).toContain('Project Completion Checklist');
+    expect(output).toContain('Status: Decisions needed before starting');
     expect(output).toContain(
       '1. Edited online store\n   [ ] The online store opens successfully.',
     );
-    expect(output).toContain('Blocking Decisions\n- Target audience');
+    expect(output).toContain(
+      'Decisions Needed Before Starting\n- Target audience',
+    );
     expect(output).not.toContain('Online payments can be completed.');
     expect(output).not.toContain('requirement-');
     expect(output).not.toContain('deliverable-');
@@ -189,9 +189,9 @@ describe('formatAcceptanceChecklistForCopy', () => {
       'hinglish',
     );
 
-    expect(output).toContain('Blocked — zaroori decisions abhi open hain');
+    expect(output).toContain('Shuru karne se pehle decisions chahiye');
     expect(output).toContain('The online store opens successfully.');
-    expect(output).toContain('Blocking Decisions');
+    expect(output).toContain('Shuru Karne Se Pehle Tay Karein');
   });
 });
 
@@ -497,7 +497,7 @@ describe('formatDeliverablesForCopy', () => {
       },
     ];
 
-    expect(formatDeliverablesForCopy(deliverables)).toBe(`Deliverables Checklist
+    expect(formatDeliverablesForCopy(deliverables)).toBe(`Work to Complete
 
 1. [x] Build the five agreed pages
   Home, About, Services, Gallery, and Contact.
@@ -664,15 +664,15 @@ describe('formatScopeProposalForCopy', () => {
       'english',
     );
 
-    expect(output).toContain('Project Scope Proposal');
-    expect(output).toContain('Original Requested Scope\n- Online store');
+    expect(output).toContain('Proposed Work Plan');
+    expect(output).toContain('Originally Requested Work\n- Online store');
     expect(output).toContain(
-      'Essential\n- Online store\n  Build the online store.',
+      'Must Have\n- Online store\n  Build the online store.',
     );
     expect(output).toContain(
-      'Optional\n- Payment setup\n  Accept online payments.',
+      'Nice to Have\n- Payment setup\n  Accept online payments.',
     );
-    expect(output).toContain('Deferred\nNone');
+    expect(output).toContain('Later\nNone');
     expect(output).toContain('Status: Draft');
     expect(output).not.toContain('requirement-');
     expect(output).not.toContain('deliverable-');
@@ -689,10 +689,10 @@ describe('formatScopeProposalForCopy', () => {
     );
 
     expect(output).toContain(
-      'Zaroori\n- Online store\n  Build the online store.',
+      'Zaroor chahiye\n- Online store\n  Build the online store.',
     );
     expect(output).toContain(
-      'Baad Mein\n- Payment setup\n  Accept online payments.',
+      'Baad mein\n- Payment setup\n  Accept online payments.',
     );
     expect(output).toContain('Client Approval ka Wait Hai');
   });
@@ -716,10 +716,10 @@ describe('formatScopeProposalForCopy', () => {
     );
 
     expect(output).toContain(
-      'Essential\n- Edited launch store\n  Use the client-approved store wording.',
+      'Must Have\n- Edited launch store\n  Use the client-approved store wording.',
     );
     expect(output).toContain(
-      'Original Requested Scope\n- Online store\n  Build the online store.',
+      'Originally Requested Work\n- Online store\n  Build the online store.',
     );
   });
 });

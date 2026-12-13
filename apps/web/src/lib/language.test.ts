@@ -3,6 +3,23 @@ import { describe, expect, it } from 'vitest';
 import { resolveLanguage, uiCopy } from './language';
 
 describe('language preferences', () => {
+  it('uses everyday workspace terminology without changing internal keys', () => {
+    expect(uiCopy.english.output.deliverables).toBe('Work to Complete');
+    expect(uiCopy.english.output.scopePlan).toBe('Decide What to Include');
+    expect(uiCopy.english.output.readiness).toBe('Ready to Start?');
+    expect(uiCopy.english.readiness.criteria).toBe('Completion Checklist');
+    expect(
+      ['essential', 'optional', 'deferred'].map(
+        (key) =>
+          uiCopy.english.negotiation[
+            key as 'essential' | 'optional' | 'deferred'
+          ],
+      ),
+    ).toEqual(['Must Have', 'Nice to Have', 'Later']);
+    expect(uiCopy.hinglish.output.scopePlan).toBe('Kya shamil karein?');
+    expect(uiCopy.hinglish.negotiation.optional).toBe('Ho toh achha hai');
+  });
+
   it('uses English by default and rejects unknown saved values', () => {
     expect(resolveLanguage(null)).toBe('english');
     expect(resolveLanguage(undefined)).toBe('english');

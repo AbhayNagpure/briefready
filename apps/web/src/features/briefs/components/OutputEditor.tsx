@@ -44,6 +44,8 @@ import type {
 } from '../draft-storage';
 import type { EditableAcceptanceCriterion } from '../readiness-state';
 import type { useEditableAnalysis } from '../useEditableAnalysis';
+import type { RequesterRole } from '../requester-role';
+import { recommendedWorkspaceStep } from '../workspace-guidance';
 import { ClarificationFlow } from './ClarificationFlow';
 import { DraftSaveIndicator } from './DraftSaveIndicator';
 import { ScopeNegotiationPanel } from './ScopeNegotiationPanel';
@@ -78,6 +80,7 @@ const copyText = async (text: string): Promise<void> => {
 };
 
 type OutputEditorProps = {
+  requesterRole: RequesterRole;
   analysis: AnalyzeResponse;
   clarificationError: string | null;
   draftSaveStatus: ProjectDraftSaveStatus;
@@ -194,6 +197,7 @@ function BriefValueDisplay({
 }
 
 export function OutputEditor({
+  requesterRole,
   analysis,
   clarificationError,
   draftSaveStatus,
@@ -292,6 +296,31 @@ export function OutputEditor({
   const canOpenInterview =
     interviewSnapshot?.phase === 'reviewing' ||
     (interviewSnapshot?.phase !== 'complete' && currentQuestions.length > 0);
+  const recommendedStep = recommendedWorkspaceStep({
+    analysis,
+    interviewSnapshot,
+    readinessAssessment,
+    hasReadinessEdits,
+    scopeDraft,
+  });
+  const guidance = copy.workspace.steps[recommendedStep];
+  const recommendedSection = {
+    questions: null,
+    reviewAnswers: null,
+    scope: 'scope',
+    agreement: 'scope',
+    readiness: 'readiness',
+    blockers: 'readiness',
+    checklist: 'readiness',
+    brief: 'brief',
+    share: null,
+  } as const;
+  const isBusy =
+    isClarifying ||
+    isApplyingScope ||
+    isNegotiatingScope ||
+    isAssessingReadiness ||
+    isApprovingReadiness;
 
   const sectionText = () => {
     switch (activeSection) {
@@ -325,9 +354,9 @@ export function OutputEditor({
     }
   };
 
-  const copySection = async () => {
+  const copySection = async (text = sectionText()) => {
     try {
-      await copyText(sectionText());
+      await copyText(text);
       setCopyStatus('copied');
     } catch {
       setCopyStatus('error');
@@ -351,6 +380,26 @@ export function OutputEditor({
 
   const closeClarification = () => {
     setIsClarificationClosing(true);
+  };
+
+  const followRecommendation = () => {
+    if (
+      recommendedStep === 'questions' ||
+      recommendedStep === 'reviewAnswers'
+    ) {
+      openClarification();
+    } else if (recommendedStep === 'share') {
+      selectSection('brief');
+      void copySection(
+        formatBriefForCopy(
+          analysis.brief,
+          editor.briefValues,
+          analysis.language,
+        ),
+      );
+    } else {
+      selectSection(recommendedSection[recommendedStep]);
+    }
   };
 
   const toggleBriefGroup = (groupIndex: number) => {
@@ -443,15 +492,18 @@ export function OutputEditor({
             </div>
             {!isClarificationOpen ? (
               <div className="flex flex-wrap gap-2">
-                {canOpenInterview ? (
+                {recommendedSection[recommendedStep] !== activeSection ? (
                   <Button
-                    className="min-h-11 rounded-lg px-4"
-                    onClick={openClarification}
-                    disabled={isClarifying}
+                    className="h-auto min-h-11 max-w-full rounded-lg px-4 py-2"
+                    onClick={followRecommendation}
+                    disabled={isBusy}
+                    variant={
+                      activeSection === 'scope' || activeSection === 'readiness'
+                        ? 'secondary'
+                        : 'primary'
+                    }
                   >
-                    {interviewSnapshot?.phase === 'reviewing'
-                      ? copy.clarification.review
-                      : copy.output.answerQuestions()}
+                    {guidance.action}
                   </Button>
                 ) : null}
                 {activeSection === 'readiness' ? null : (
@@ -480,6 +532,12 @@ export function OutputEditor({
               </div>
             ) : null}
           </div>
+
+          {!isClarificationOpen ? (
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-text-secondary">
+              {guidance[requesterRole]}
+            </p>
+          ) : null}
 
           {!isClarificationOpen ? (
             <div
@@ -870,6 +928,18 @@ export function OutputEditor({
               role="tabpanel"
               aria-labelledby="questions-tab"
             >
+              {canOpenInterview &&
+              recommendedStep !== 'questions' &&
+              recommendedStep !== 'reviewAnswers' ? (
+                <Button
+                  className="mt-4"
+                  variant="secondary"
+                  disabled={isBusy}
+                  onClick={openClarification}
+                >
+                  {copy.output.answerQuestions()}
+                </Button>
+              ) : null}
               {editor.questions.length === 0 ? (
                 <p className="py-8 text-sm text-text-secondary">
                   {copy.output.noQuestions}

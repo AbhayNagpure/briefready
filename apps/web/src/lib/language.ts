@@ -94,6 +94,71 @@ const english = {
   },
   workspace: {
     title: 'Your project plan',
+    steps: {
+      questions: {
+        action: 'Answer Questions',
+        freelancer:
+          'Check the open details with your client. You can skip anything they have not decided.',
+        client:
+          'Answer a few questions about what you need. You can skip anything you have not decided.',
+      },
+      reviewAnswers: {
+        action: 'Review answers',
+        freelancer:
+          'Review the updated brief with your client. Accepting it does not close unanswered decisions.',
+        client:
+          'Check that the updated brief matches what you want. Unanswered decisions will stay open.',
+      },
+      scope: {
+        action: 'Decide What to Include',
+        freelancer:
+          'Choose what to build now and what can wait, then agree it with your client.',
+        client:
+          'Choose what you need now and what can wait. Only agree to a plan you are happy with.',
+      },
+      agreement: {
+        action: 'Review shared plan',
+        freelancer:
+          'The proposal is marked as sent. Wait for your client’s approval before marking it agreed.',
+        client:
+          'Review the shared plan with your freelancer. Mark it agreed only when you both approve.',
+      },
+      readiness: {
+        action: 'Ready to Start?',
+        freelancer:
+          'Check what still needs a decision and agree how your client will check the finished work.',
+        client:
+          'Check what still needs a decision and how you will know the work is complete.',
+      },
+      blockers: {
+        action: 'Review open decisions',
+        freelancer:
+          'Some decisions still need your client’s input before work can start. Review them first.',
+        client:
+          'Some decisions still need your input before work can start. Review them first.',
+      },
+      checklist: {
+        action: 'Review Completion Checklist',
+        freelancer:
+          'Review the completion checks with your client before approving them.',
+        client:
+          'Review the completion checks. Edit anything that does not match what you expect.',
+      },
+      share: {
+        action: 'Copy project brief',
+        freelancer:
+          'The checks are approved. Share the brief with your client and confirm the plan together.',
+        client:
+          'The checks are approved. Share the brief with your freelancer and confirm the plan together.',
+      },
+      brief: {
+        action: 'Review brief',
+        freelancer:
+          'No work is confirmed yet. Review the request with your client before agreeing a plan.',
+        client:
+          'No work is confirmed yet. Review your request before agreeing a plan.',
+      },
+    },
     languageNotice: (resultLanguage: string, selectedLanguage: string) =>
       `This brief is in ${resultLanguage}. Changing the language will not change it. Start a new brief to create ${selectedLanguage} content.`,
   },
@@ -117,10 +182,10 @@ const english = {
     copy: 'Copy',
     copied: 'Copied',
     brief: 'Brief',
-    deliverables: 'Work list',
+    deliverables: 'Work to Complete',
     questions: 'Questions',
-    scopePlan: 'Scope plan',
-    readiness: 'Readiness',
+    scopePlan: 'Decide What to Include',
+    readiness: 'Ready to Start?',
     ready: 'Ready',
     edited: 'Edited by you',
     incomplete: 'Incomplete',
@@ -182,9 +247,9 @@ const english = {
     next: 'Next',
   },
   negotiation: {
-    title: 'Plan the scope',
+    title: 'Decide What to Include',
     description:
-      'Compare practical ways to organise the confirmed work. Your original requirements stay unchanged.',
+      'Compare what to do now and what can wait. Your original request stays unchanged.',
     create: 'Create options',
     creating: 'Creating options',
     tryAgain: 'Try again',
@@ -192,22 +257,23 @@ const english = {
     potentialConflict: 'Potential conflict',
     missingInformation: 'Missing information',
     noFindings: 'No clear conflict was found in the shared details.',
-    noConfirmedWork: 'Confirm at least one work item before planning scope.',
+    noConfirmedWork:
+      'Confirm at least one piece of work before comparing options.',
     missingBudget: 'Budget is still open.',
     missingDeadline: 'Deadline is still open.',
-    alternatives: 'Scope options',
+    alternatives: 'Work options',
     option: (index: number) => `Option ${index}`,
     chooseOption: 'Customise this option',
     selectedOption: 'Selected option',
-    essential: 'Essential',
-    optional: 'Optional',
-    deferred: 'Deferred',
+    essential: 'Must Have',
+    optional: 'Nice to Have',
+    deferred: 'Later',
     noItems: 'No items',
     tradeoffs: 'Trade-offs',
     benefit: 'Benefit',
     compromise: 'Compromise',
-    originalScope: 'Original requested scope',
-    customise: 'Customise scope',
+    originalScope: 'Originally requested work',
+    customise: 'Choose what to include',
     moveTo: 'Priority',
     draft: 'Draft',
     awaiting: 'Awaiting client approval',
@@ -219,48 +285,48 @@ const english = {
     markedSent: 'Marked as sent',
     copyFailed: 'Copy did not work. Please try again.',
     agree: 'Mark as agreed',
-    confirmAgreement: 'Confirm agreed scope?',
+    confirmAgreement: 'Agree to this work plan?',
     confirmAgreementDescription:
-      'Only confirm after the client has approved this exact scope.',
+      'Only confirm once both client and freelancer agree to this exact plan.',
     cancel: 'Cancel',
     confirm: 'Confirm agreement',
     applying: 'Saving agreement',
-    approved: 'Approved scope',
+    approved: 'Agreed work',
     approvedDescription:
-      'This priority plan is approved. The original client requirements and evidence are unchanged.',
+      'This work plan is agreed. The original request and its supporting details are unchanged.',
     refresh: 'Create new options',
   },
   readiness: {
-    title: 'Project readiness',
+    title: 'Ready to Start?',
     description:
-      'Review open decisions and agree how each in-scope work item will be accepted.',
-    check: 'Check readiness',
-    checking: 'Checking readiness',
+      'Check what still needs a decision and how you will know the agreed work is complete.',
+    check: 'Check before starting',
+    checking: 'Checking the plan',
     retry: 'Try again',
-    blocked: 'Blocked',
-    needsReview: 'Needs criteria approval',
+    blocked: 'Decisions needed before starting',
+    needsReview: 'Completion checklist needs approval',
     ready: 'Ready to start',
     blocking: 'Resolve before starting',
     nonBlocking: 'Can be decided later',
-    noBlocking: 'No blocking decisions.',
+    noBlocking: 'No decisions are holding up the work.',
     noNonBlocking: 'No other open decisions.',
     blockingReason: 'This decision can change the work or delivery plan.',
     nonBlockingReason: 'This can stay open without stopping the agreed work.',
     resolve: 'Answer questions',
-    criteria: 'Acceptance criteria',
-    criterion: (index: number) => `Acceptance criterion ${index}`,
-    noCriteria: 'No in-scope acceptance criteria are available yet.',
-    approve: 'Approve criteria',
-    confirmApproval: 'Approve these acceptance criteria?',
+    criteria: 'Completion Checklist',
+    criterion: (index: number) => `Completion check ${index}`,
+    noCriteria: 'No completion checks are available for the agreed work yet.',
+    approve: 'Approve checklist',
+    confirmApproval: 'Approve this completion checklist?',
     confirmApprovalDescription:
-      'Confirm that these checks clearly describe when each work item is accepted.',
+      'Confirm that these checks clearly describe when each piece of work is done.',
     cancel: 'Cancel',
-    confirm: 'Approve criteria',
+    confirm: 'Approve checklist',
     approving: 'Approving',
-    approved: 'Criteria approved',
+    approved: 'Checklist approved',
     approvedWithBlockers:
-      'The criteria are approved, but the project remains blocked until the open decisions are resolved.',
-    copyChecklist: 'Copy acceptance checklist',
+      'The checklist is approved, but the open decisions still need answers before work can start.',
+    copyChecklist: 'Copy completion checklist',
     copiedChecklist: 'Checklist copied',
     copyFailed: 'Copy did not work. Please try again.',
   },
@@ -333,7 +399,7 @@ const english = {
       'invalid-request': 'The current brief cannot be checked yet.',
       'invalid-response':
         'The readiness result could not be read. Your edits are unchanged.',
-      network: 'Could not reach the server. Your criteria are unchanged.',
+      network: 'Could not reach the server. Your checklist is unchanged.',
       'provider-rate-limit':
         'The AI service is busy. Wait a moment and try again.',
       'rate-limit': 'Too many requests. Wait a moment and try again.',
@@ -349,8 +415,7 @@ const english = {
     unknownAnalysis: 'Could not check this request. Please try again.',
     unknownClarification: 'Could not update the brief. Your draft is safe.',
     unknownNegotiation: 'Could not update the scope. Your brief is unchanged.',
-    unknownReadiness:
-      'Could not update readiness. Your criteria are unchanged.',
+    unknownReadiness: 'Could not check the plan. Your checklist is unchanged.',
   },
   briefFields: {
     groups: ['Project', 'Work', 'Delivery'],
@@ -425,6 +490,71 @@ const hinglish = {
   },
   workspace: {
     title: 'Aapka project plan',
+    steps: {
+      questions: {
+        action: 'Questions ka answer dein',
+        freelancer:
+          'Client se baaki details poochhein. Jo abhi decide nahi hua, use skip kar sakte hain.',
+        client:
+          'Apne project ke kuch questions ka answer dein. Jo abhi decide nahi hua, use skip kar sakte hain.',
+      },
+      reviewAnswers: {
+        action: 'Answers check karein',
+        freelancer:
+          'Client ke saath updated brief check karein. Accept karne se baaki decisions band nahi honge.',
+        client:
+          'Check karein ki updated brief aapki zaroorat se match karta hai. Baaki decisions open rahenge.',
+      },
+      scope: {
+        action: 'Kya shamil karein?',
+        freelancer:
+          'Kya abhi banana hai aur kya baad mein, client ke saath tay karein.',
+        client:
+          'Kya abhi chahiye aur kya baad mein, choose karein. Plan theek lage tabhi agree karein.',
+      },
+      agreement: {
+        action: 'Bheja hua plan dekhein',
+        freelancer:
+          'Proposal bheja hua mark hai. Agreed mark karne se pehle client ke approval ka wait karein.',
+        client:
+          'Freelancer ke saath bheja hua plan dekhein. Dono approve karein tabhi agreed mark karein.',
+      },
+      readiness: {
+        action: 'Shuru karne ke liye ready?',
+        freelancer:
+          'Baaki decisions check karein aur client ke saath tay karein ki poora kaam kaise check hoga.',
+        client:
+          'Dekhein kya decide karna baaki hai aur kaise pata chalega ki kaam poora hai.',
+      },
+      blockers: {
+        action: 'Baaki decisions dekhein',
+        freelancer:
+          'Kaam shuru karne se pehle kuch decisions par client ka answer chahiye. Pehle unhe dekhein.',
+        client:
+          'Kaam shuru karne se pehle kuch decisions par aapka answer chahiye. Pehle unhe dekhein.',
+      },
+      checklist: {
+        action: 'Completion checklist dekhein',
+        freelancer:
+          'Approve karne se pehle client ke saath kaam poora hone ke checks dekhein.',
+        client:
+          'Kaam poora hone ke checks dekhein. Jo aapki zaroorat se match nahi karta, use edit karein.',
+      },
+      share: {
+        action: 'Project brief copy karein',
+        freelancer:
+          'Checks approve ho gaye hain. Client ko brief bhejein aur saath mein plan confirm karein.',
+        client:
+          'Checks approve ho gaye hain. Freelancer ko brief bhejein aur saath mein plan confirm karein.',
+      },
+      brief: {
+        action: 'Brief check karein',
+        freelancer:
+          'Abhi koi kaam confirm nahi hai. Plan tay karne se pehle client ke saath request check karein.',
+        client:
+          'Abhi koi kaam confirm nahi hai. Plan tay karne se pehle apni request check karein.',
+      },
+    },
     languageNotice: (resultLanguage: string, selectedLanguage: string) =>
       `Yeh brief ${resultLanguage} mein hai. Language badalne se yeh brief nahi badlega. ${selectedLanguage} content ke liye naya brief shuru karein.`,
   },
@@ -448,10 +578,10 @@ const hinglish = {
     copy: 'Copy',
     copied: 'Copy ho gaya',
     brief: 'Brief',
-    deliverables: 'Kaam ki list',
+    deliverables: 'Poora karne wala kaam',
     questions: 'Questions',
-    scopePlan: 'Scope plan',
-    readiness: 'Readiness',
+    scopePlan: 'Kya shamil karein?',
+    readiness: 'Shuru karne ke liye ready?',
     ready: 'Ready',
     edited: 'Aapne edit kiya',
     incomplete: 'Adhoora',
@@ -513,9 +643,9 @@ const hinglish = {
     next: 'Next',
   },
   negotiation: {
-    title: 'Scope plan karein',
+    title: 'Kya shamil karein?',
     description:
-      'Confirmed kaam ko organise karne ke practical options compare karein. Original requirements nahi badlenge.',
+      'Kya abhi karna hai aur kya baad mein, uske options dekhein. Original request nahi badlegi.',
     create: 'Options banayein',
     creating: 'Options ban rahe hain',
     tryAgain: 'Phir try karein',
@@ -524,22 +654,22 @@ const hinglish = {
     missingInformation: 'Missing information',
     noFindings: 'Shared details mein koi clear conflict nahi mila.',
     noConfirmedWork:
-      'Scope plan karne se pehle kam se kam ek work item confirm karein.',
+      'Options dekhne se pehle kam se kam ek kaam confirm karein.',
     missingBudget: 'Budget abhi open hai.',
     missingDeadline: 'Deadline abhi open hai.',
-    alternatives: 'Scope options',
+    alternatives: 'Kaam ke options',
     option: (index: number) => `Option ${index}`,
     chooseOption: 'Is option ko customise karein',
     selectedOption: 'Selected option',
-    essential: 'Zaroori',
-    optional: 'Optional',
+    essential: 'Zaroor chahiye',
+    optional: 'Ho toh achha hai',
     deferred: 'Baad mein',
     noItems: 'Koi item nahi',
     tradeoffs: 'Faayde aur compromises',
     benefit: 'Faayda',
     compromise: 'Compromise',
-    originalScope: 'Original requested scope',
-    customise: 'Scope customise karein',
+    originalScope: 'Pehle maanga gaya kaam',
+    customise: 'Kaam choose karein',
     moveTo: 'Priority',
     draft: 'Draft',
     awaiting: 'Client approval ka wait hai',
@@ -551,48 +681,48 @@ const hinglish = {
     markedSent: 'Bheja hua mark kiya',
     copyFailed: 'Copy nahi hua. Phir try karein.',
     agree: 'Agreed mark karein',
-    confirmAgreement: 'Agreed scope confirm karein?',
+    confirmAgreement: 'Is kaam ke plan par agree karein?',
     confirmAgreementDescription:
-      'Sirf tab confirm karein jab client ne isi scope ko approve kiya ho.',
+      'Sirf tab confirm karein jab client aur freelancer dono isi plan par agree hon.',
     cancel: 'Cancel',
     confirm: 'Agreement confirm karein',
     applying: 'Agreement save ho raha hai',
-    approved: 'Approved scope',
+    approved: 'Tay hua kaam',
     approvedDescription:
-      'Yeh priority plan approve ho gaya hai. Original client requirements aur evidence nahi badle hain.',
+      'Yeh kaam ka plan tay ho gaya hai. Original request aur uski details nahi badli hain.',
     refresh: 'Naye options banayein',
   },
   readiness: {
-    title: 'Project readiness',
+    title: 'Shuru karne ke liye ready?',
     description:
-      'Open decisions check karein aur har in-scope work item ke acceptance checks agree karein.',
-    check: 'Readiness check karein',
-    checking: 'Readiness check ho rahi hai',
+      'Dekhein kya decide karna baaki hai aur kaise pata chalega ki tay hua kaam poora hai.',
+    check: 'Shuru karne se pehle check karein',
+    checking: 'Plan check ho raha hai',
     retry: 'Phir try karein',
-    blocked: 'Blocked',
-    needsReview: 'Criteria approval chahiye',
+    blocked: 'Shuru karne se pehle decisions chahiye',
+    needsReview: 'Kaam poora hone ki checklist approve karein',
     ready: 'Start karne ke liye ready',
     blocking: 'Start se pehle resolve karein',
     nonBlocking: 'Baad mein decide kar sakte hain',
-    noBlocking: 'Koi blocking decision nahi hai.',
+    noBlocking: 'Koi decision kaam ko rok nahi raha.',
     noNonBlocking: 'Koi aur open decision nahi hai.',
     blockingReason: 'Yeh decision kaam ya delivery plan badal sakta hai.',
     nonBlockingReason: 'Agreed kaam roke bina yeh decision open reh sakta hai.',
     resolve: 'Questions ka answer dein',
-    criteria: 'Acceptance criteria',
-    criterion: (index: number) => `Acceptance criterion ${index}`,
-    noCriteria: 'Abhi koi in-scope acceptance criteria available nahi hain.',
-    approve: 'Criteria approve karein',
-    confirmApproval: 'Yeh acceptance criteria approve karein?',
+    criteria: 'Kaam poora hone ki checklist',
+    criterion: (index: number) => `Kaam poora hone ka check ${index}`,
+    noCriteria: 'Tay hue kaam ke checks abhi available nahi hain.',
+    approve: 'Checklist approve karein',
+    confirmApproval: 'Yeh checklist approve karein?',
     confirmApprovalDescription:
-      'Confirm karein ki har work item accept hone ke checks clear hain.',
+      'Confirm karein ki in checks se saaf pata chalega ki har kaam poora hai.',
     cancel: 'Cancel',
-    confirm: 'Criteria approve karein',
+    confirm: 'Checklist approve karein',
     approving: 'Approve ho raha hai',
-    approved: 'Criteria approve ho gaye',
+    approved: 'Checklist approve ho gayi',
     approvedWithBlockers:
-      'Criteria approve ho gaye hain, lekin open decisions resolve hone tak project blocked rahega.',
-    copyChecklist: 'Acceptance checklist copy karein',
+      'Checklist approve ho gayi hai, lekin kaam shuru karne se pehle baaki decisions ke answers chahiye.',
+    copyChecklist: 'Checklist copy karein',
     copiedChecklist: 'Checklist copy ho gayi',
     copyFailed: 'Copy nahi hua. Phir try karein.',
   },
@@ -665,7 +795,7 @@ const hinglish = {
       'invalid-request': 'Current brief abhi check nahi ho sakta.',
       'invalid-response':
         'Readiness result read nahi hua. Aapke edits nahi badle hain.',
-      network: 'Server nahi mila. Aapke criteria nahi badle hain.',
+      network: 'Server nahi mila. Aapki checklist nahi badli hai.',
       'provider-rate-limit': 'AI service busy hai. Thodi der baad try karein.',
       'rate-limit': 'Bahut requests aa gayi hain. Thodi der baad try karein.',
       'revision-conflict': 'Brief badal gaya hai. Readiness phir check karein.',
@@ -681,8 +811,7 @@ const hinglish = {
     unknownAnalysis: 'Request check nahi hui. Phir try karein.',
     unknownClarification: 'Brief update nahi hua. Aapka draft safe hai.',
     unknownNegotiation: 'Scope update nahi hua. Aapka brief nahi badla.',
-    unknownReadiness:
-      'Readiness update nahi hui. Aapke criteria nahi badle hain.',
+    unknownReadiness: 'Plan check nahi hua. Aapki checklist nahi badli hai.',
   },
   briefFields: {
     groups: ['Project', 'Kaam', 'Delivery'],

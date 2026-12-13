@@ -213,6 +213,20 @@ const memoryStorage = () => {
 };
 
 describe('project draft storage', () => {
+  it.each(['freelancer', 'client'] as const)(
+    'preserves %s mode in existing version-one drafts',
+    (requesterRole) => {
+      const storage = memoryStorage();
+      const draft = createDraft();
+      draft.preferences.requesterRole = requesterRole;
+      expect(saveProjectDraft(draft, storage)).toBe(true);
+      expect(readProjectDraft(storage)?.preferences.requesterRole).toBe(
+        requesterRole,
+      );
+      expect(readProjectDraft(storage)?.project).toEqual(draft.project);
+    },
+  );
+
   it('restores an unfinished request before analysis', () => {
     const storage = memoryStorage();
     const draft = createDraft();

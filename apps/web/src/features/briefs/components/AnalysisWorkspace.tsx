@@ -14,6 +14,7 @@ import type {
   ScopeNegotiationDraft,
 } from '../draft-storage';
 import { useEditableAnalysis } from '../useEditableAnalysis';
+import type { RequesterRole } from '../requester-role';
 import type { ScopePriorityAssignments } from '../output-formatters';
 import type { EditableAcceptanceCriterion } from '../readiness-state';
 import { BriefReadyHeader } from './BriefReadyHeader';
@@ -22,6 +23,7 @@ import { OutputEditor } from './OutputEditor';
 import { RequirementsPanel } from './RequirementsPanel';
 
 type AnalysisWorkspaceProps = {
+  requesterRole: RequesterRole;
   analysis: AnalyzeResponse;
   clarificationError: string | null;
   draftSaveStatus: ProjectDraftSaveStatus;
@@ -63,6 +65,7 @@ type AnalysisWorkspaceProps = {
 };
 
 export function AnalysisWorkspace({
+  requesterRole,
   analysis,
   clarificationError,
   draftSaveStatus,
@@ -138,6 +141,7 @@ export function AnalysisWorkspace({
           requirements={analysis.requirements}
         />
         <OutputEditor
+          requesterRole={requesterRole}
           analysis={analysis}
           clarificationError={clarificationError}
           draftSaveStatus={draftSaveStatus}
