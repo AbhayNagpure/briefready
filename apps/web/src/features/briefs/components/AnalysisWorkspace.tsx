@@ -8,6 +8,10 @@ import type {
 } from '../../../lib/briefs-api';
 import type { ContentLanguage } from '../../../lib/language';
 import type { Theme } from '../../../lib/theme';
+import type {
+  EditableAnalysisDraft,
+  ScopeNegotiationDraft,
+} from '../draft-storage';
 import { useEditableAnalysis } from '../useEditableAnalysis';
 import type { ScopePriorityAssignments } from '../output-formatters';
 import type { EditableAcceptanceCriterion } from '../readiness-state';
@@ -19,6 +23,7 @@ import { RequirementsPanel } from './RequirementsPanel';
 type AnalysisWorkspaceProps = {
   analysis: AnalyzeResponse;
   clarificationError: string | null;
+  editableAnalysis: EditableAnalysisDraft | null;
   interviewSnapshot: InterviewSnapshot | null;
   isApplyingScope: boolean;
   isApprovingReadiness: boolean;
@@ -40,6 +45,8 @@ type AnalysisWorkspaceProps = {
   onGenerateReadiness: () => Promise<boolean>;
   onGenerateScopeOptions: () => Promise<boolean>;
   onLanguageChange: (language: ContentLanguage) => void;
+  onEditableAnalysisChange: (draft: EditableAnalysisDraft) => void;
+  onScopeDraftChange: (draft: ScopeNegotiationDraft) => void;
   onStartNew: () => void;
   onThemeToggle: () => void;
   onUpdateReadinessCriterion: (criterionId: string, statement: string) => void;
@@ -48,6 +55,7 @@ type AnalysisWorkspaceProps = {
   readinessError: string | null;
   hasReadinessEdits: boolean;
   scopeNegotiation: ScopeNegotiation | null;
+  scopeDraft: ScopeNegotiationDraft | null;
   scopeNegotiationError: string | null;
   theme: Theme;
 };
@@ -55,6 +63,7 @@ type AnalysisWorkspaceProps = {
 export function AnalysisWorkspace({
   analysis,
   clarificationError,
+  editableAnalysis,
   interviewSnapshot,
   isApplyingScope,
   isApprovingReadiness,
@@ -73,6 +82,8 @@ export function AnalysisWorkspace({
   onGenerateReadiness,
   onGenerateScopeOptions,
   onLanguageChange,
+  onEditableAnalysisChange,
+  onScopeDraftChange,
   onStartNew,
   onThemeToggle,
   onUpdateReadinessCriterion,
@@ -81,11 +92,16 @@ export function AnalysisWorkspace({
   readinessError,
   hasReadinessEdits,
   scopeNegotiation,
+  scopeDraft,
   scopeNegotiationError,
   theme,
 }: AnalysisWorkspaceProps) {
   const [isDiscardDialogOpen, setIsDiscardDialogOpen] = useState(false);
-  const editor = useEditableAnalysis(analysis);
+  const editor = useEditableAnalysis(
+    analysis,
+    editableAnalysis,
+    onEditableAnalysisChange,
+  );
 
   const handleStartNew = () => {
     setIsDiscardDialogOpen(true);
@@ -139,7 +155,9 @@ export function AnalysisWorkspace({
           readinessError={readinessError}
           hasReadinessEdits={hasReadinessEdits}
           scopeNegotiation={scopeNegotiation}
+          scopeDraft={scopeDraft}
           scopeNegotiationError={scopeNegotiationError}
+          onScopeDraftChange={onScopeDraftChange}
         />
         <RequirementsPanel
           contentLanguage={analysis.language}

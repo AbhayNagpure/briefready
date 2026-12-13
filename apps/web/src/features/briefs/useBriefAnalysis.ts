@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   advanceInterview as requestInterviewTransition,
@@ -20,6 +20,11 @@ import {
   reconcileAcceptanceCriteria,
   type EditableAcceptanceCriterion,
 } from './readiness-state';
+import type {
+  EditableAnalysisDraft,
+  RecoverableProjectState,
+  ScopeNegotiationDraft,
+} from './draft-storage';
 
 const isAbortError = (error: unknown): boolean =>
   error instanceof DOMException && error.name === 'AbortError';
@@ -27,35 +32,54 @@ const isAbortError = (error: unknown): boolean =>
 type ScopePriorityAssignments =
   ScopeNegotiation['proposals'][number]['priorities'];
 
-export function useBriefAnalysis(language: ContentLanguage) {
-  const [request, setRequest] = useState('');
-  const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(null);
+export function useBriefAnalysis(
+  language: ContentLanguage,
+  initialProject?: RecoverableProjectState,
+) {
+  const [request, setRequest] = useState(initialProject?.request ?? '');
+  const [analysis, setAnalysis] = useState<AnalyzeResponse | null>(
+    initialProject?.analysis ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isClarifying, setIsClarifying] = useState(false);
   const [clarificationError, setClarificationError] = useState<string | null>(
     null,
   );
-  const [answerHistory, setAnswerHistory] = useState<ClientAnswerRecord[]>([]);
+  const [answerHistory, setAnswerHistory] = useState<ClientAnswerRecord[]>(
+    initialProject?.answerHistory ?? [],
+  );
   const [interviewSnapshot, setInterviewSnapshot] =
-    useState<InterviewSnapshot | null>(null);
+    useState<InterviewSnapshot | null>(
+      initialProject?.interviewSnapshot ?? null,
+    );
+  const [editableAnalysis, setEditableAnalysis] =
+    useState<EditableAnalysisDraft | null>(
+      initialProject?.editableAnalysis ?? null,
+    );
   const [scopeNegotiation, setScopeNegotiation] =
-    useState<ScopeNegotiation | null>(null);
+    useState<ScopeNegotiation | null>(initialProject?.scopeNegotiation ?? null);
+  const [scopeDraft, setScopeDraft] = useState<ScopeNegotiationDraft | null>(
+    initialProject?.scopeDraft ?? null,
+  );
   const [scopeNegotiationError, setScopeNegotiationError] = useState<
     string | null
   >(null);
   const [isNegotiatingScope, setIsNegotiatingScope] = useState(false);
   const [isApplyingScope, setIsApplyingScope] = useState(false);
   const [readinessAssessment, setReadinessAssessment] =
-    useState<ReadinessAssessment | null>(null);
+    useState<ReadinessAssessment | null>(
+      initialProject?.readinessAssessment ?? null,
+    );
   const [readinessCriteria, setReadinessCriteria] = useState<
     EditableAcceptanceCriterion[]
-  >([]);
+  >(initialProject?.readinessCriteria ?? []);
   const [readinessError, setReadinessError] = useState<string | null>(null);
   const [isAssessingReadiness, setIsAssessingReadiness] = useState(false);
   const [isApprovingReadiness, setIsApprovingReadiness] = useState(false);
-  const [hasReadinessEdits, setHasReadinessEdits] = useState(false);
-  const editedReadinessCriterionIds = useRef(new Set<string>());
+  const [editedReadinessCriterionIds, setEditedReadinessCriterionIds] =
+    useState(() => new Set(initialProject?.editedReadinessCriterionIds ?? []));
+  const hasReadinessEdits = editedReadinessCriterionIds.size > 0;
   const activeRequest = useRef<AbortController | null>(null);
 
   useEffect(
@@ -86,13 +110,14 @@ export function useBriefAnalysis(language: ContentLanguage) {
         setAnalysis(result);
         setAnswerHistory([]);
         setInterviewSnapshot(null);
+        setEditableAnalysis(null);
         setScopeNegotiation(null);
+        setScopeDraft(null);
         setScopeNegotiationError(null);
         setReadinessAssessment(null);
         setReadinessCriteria([]);
         setReadinessError(null);
-        setHasReadinessEdits(false);
-        editedReadinessCriterionIds.current.clear();
+        setEditedReadinessCriterionIds(new Set());
       }
     } catch (caughtError) {
       if (isAbortError(caughtError)) {
@@ -121,9 +146,11 @@ export function useBriefAnalysis(language: ContentLanguage) {
     setRequest('');
     setAnswerHistory([]);
     setInterviewSnapshot(null);
+    setEditableAnalysis(null);
     setClarificationError(null);
     setIsClarifying(false);
     setScopeNegotiation(null);
+    setScopeDraft(null);
     setScopeNegotiationError(null);
     setIsNegotiatingScope(false);
     setIsApplyingScope(false);
@@ -132,8 +159,7 @@ export function useBriefAnalysis(language: ContentLanguage) {
     setReadinessError(null);
     setIsAssessingReadiness(false);
     setIsApprovingReadiness(false);
-    setHasReadinessEdits(false);
-    editedReadinessCriterionIds.current.clear();
+    setEditedReadinessCriterionIds(new Set());
   }, []);
 
   const reconcileReadinessAfterAnalysisUpdate = useCallback(
@@ -160,13 +186,13 @@ export function useBriefAnalysis(language: ContentLanguage) {
           reconcileAcceptanceCriteria(
             currentCriteria,
             overlay.criteria,
-            editedReadinessCriterionIds.current,
+            editedReadinessCriterionIds,
           ),
         );
       }
       setReadinessError(null);
     },
-    [],
+    [editedReadinessCriterionIds],
   );
 
   const runInterviewAction = useCallback(
@@ -198,6 +224,7 @@ export function useBriefAnalysis(language: ContentLanguage) {
         setInterviewSnapshot(result.snapshot);
         setAnswerHistory(result.snapshot.answerHistory);
         setScopeNegotiation(null);
+        setScopeDraft(null);
         setScopeNegotiationError(null);
         return true;
       } catch (caughtError) {
@@ -312,6 +339,16 @@ export function useBriefAnalysis(language: ContentLanguage) {
         return false;
       }
       setScopeNegotiation(result);
+      const firstProposal = result.proposals[0];
+      setScopeDraft(
+        firstProposal === undefined
+          ? null
+          : {
+              selectedProposalId: firstProposal.id,
+              priorities: firstProposal.priorities,
+              status: 'draft',
+            },
+      );
       return true;
     } catch (caughtError) {
       if (isAbortError(caughtError)) {
@@ -377,6 +414,7 @@ export function useBriefAnalysis(language: ContentLanguage) {
         setAnalysis(result.analysis);
         reconcileReadinessAfterAnalysisUpdate(result.analysis);
         setScopeNegotiation(null);
+        setScopeDraft(null);
         return true;
       } catch (caughtError) {
         if (isAbortError(caughtError)) {
@@ -427,7 +465,7 @@ export function useBriefAnalysis(language: ContentLanguage) {
         readinessCriteria.map((criterion) => [criterion.id, criterion]),
       );
       const retainedEditedIds = new Set(
-        [...editedReadinessCriterionIds.current].filter((id) => {
+        [...editedReadinessCriterionIds].filter((id) => {
           const current = currentById.get(id);
           const incoming = assessment.acceptanceCriteria.find(
             (criterion) => criterion.id === id,
@@ -441,10 +479,9 @@ export function useBriefAnalysis(language: ContentLanguage) {
         retainedEditedIds,
       );
 
-      editedReadinessCriterionIds.current = retainedEditedIds;
+      setEditedReadinessCriterionIds(retainedEditedIds);
       setReadinessAssessment(assessment);
       setReadinessCriteria(criteria);
-      setHasReadinessEdits(retainedEditedIds.size > 0);
       return true;
     } catch (caughtError) {
       if (isAbortError(caughtError)) {
@@ -463,11 +500,15 @@ export function useBriefAnalysis(language: ContentLanguage) {
         setIsAssessingReadiness(false);
       }
     }
-  }, [analysis, language, readinessCriteria]);
+  }, [analysis, editedReadinessCriterionIds, language, readinessCriteria]);
 
   const updateReadinessCriterion = useCallback(
     (criterionId: string, statement: string) => {
-      editedReadinessCriterionIds.current.add(criterionId);
+      setEditedReadinessCriterionIds((currentIds) => {
+        const nextIds = new Set(currentIds);
+        nextIds.add(criterionId);
+        return nextIds;
+      });
       setReadinessCriteria((currentCriteria) =>
         currentCriteria.map((criterion) =>
           criterion.id === criterionId
@@ -475,7 +516,6 @@ export function useBriefAnalysis(language: ContentLanguage) {
             : criterion,
         ),
       );
-      setHasReadinessEdits(true);
       setReadinessError(null);
     },
     [],
@@ -512,8 +552,7 @@ export function useBriefAnalysis(language: ContentLanguage) {
       setAnalysis(result.analysis);
       setReadinessAssessment(result.assessment);
       setReadinessCriteria(result.assessment.acceptanceCriteria);
-      editedReadinessCriterionIds.current.clear();
-      setHasReadinessEdits(false);
+      setEditedReadinessCriterionIds(new Set());
       return true;
     } catch (caughtError) {
       if (isAbortError(caughtError)) {
@@ -540,6 +579,34 @@ export function useBriefAnalysis(language: ContentLanguage) {
     }
   }, [analysis, language, readinessAssessment, readinessCriteria]);
 
+  const recoverableProject = useMemo(
+    () =>
+      ({
+        request,
+        analysis,
+        answerHistory,
+        interviewSnapshot,
+        editableAnalysis,
+        scopeNegotiation,
+        scopeDraft,
+        readinessAssessment,
+        readinessCriteria,
+        editedReadinessCriterionIds: [...editedReadinessCriterionIds],
+      }) satisfies RecoverableProjectState,
+    [
+      analysis,
+      answerHistory,
+      editableAnalysis,
+      editedReadinessCriterionIds,
+      interviewSnapshot,
+      readinessAssessment,
+      readinessCriteria,
+      request,
+      scopeDraft,
+      scopeNegotiation,
+    ],
+  );
+
   return {
     acceptInterview,
     analysis,
@@ -551,6 +618,7 @@ export function useBriefAnalysis(language: ContentLanguage) {
     error,
     finishInterview,
     interviewSnapshot,
+    editableAnalysis,
     isApplyingScope,
     isApprovingReadiness,
     isAssessingReadiness,
@@ -564,13 +632,17 @@ export function useBriefAnalysis(language: ContentLanguage) {
     hasReadinessEdits,
     resumeInterview,
     scopeNegotiation,
+    scopeDraft,
     scopeNegotiationError,
     generateScopeOptions,
     generateReadiness,
     skipInterviewQuestion,
     startInterview,
     startNewBrief,
+    setEditableAnalysis,
+    setScopeDraft,
     updateRequest,
     updateReadinessCriterion,
+    recoverableProject,
   };
 }

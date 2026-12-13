@@ -45,7 +45,7 @@ export const applyLanguage = (language: ContentLanguage): void => {
 
 const english = {
   header: {
-    newBrief: 'New brief',
+    newBrief: 'New project',
     languageLabel: 'Language',
     english: 'English',
     hinglish: 'Hinglish',
@@ -58,7 +58,7 @@ const english = {
     freelancer: 'Freelancer',
     client: 'Client',
     privacy:
-      'Your request may be processed by Groq, Gemini or OpenRouter. Do not include confidential client details.',
+      'Drafts are saved on this device. Requests may be processed by Groq, Gemini or OpenRouter. Do not include confidential client details.',
     loadingAnnouncement: 'Working on your request',
   },
   role: {
@@ -255,12 +255,12 @@ const english = {
     copyFailed: 'Copy did not work. Please try again.',
   },
   dialog: {
-    title: 'Start a new brief?',
+    title: 'Start a new project?',
     description:
-      'Your current brief and edits will be removed. This cannot be undone.',
+      'Your current brief, edits and saved draft will be removed from this device.',
     close: 'Close',
     keepEditing: 'Keep brief',
-    newBrief: 'Start new brief',
+    newBrief: 'Start new project',
   },
   errors: {
     analysis: {
@@ -365,7 +365,7 @@ const english = {
 
 const hinglish = {
   header: {
-    newBrief: 'Naya brief',
+    newBrief: 'Naya project',
     languageLabel: 'Language',
     english: 'English',
     hinglish: 'Hinglish',
@@ -378,7 +378,7 @@ const hinglish = {
     freelancer: 'Freelancer',
     client: 'Client',
     privacy:
-      'Aapki request Groq, Gemini ya OpenRouter process kar sakte hain. Confidential client details share na karein.',
+      'Draft is device par save hota hai. Request Groq, Gemini ya OpenRouter process kar sakte hain. Confidential client details share na karein.',
     loadingAnnouncement: 'Aapki request check ho rahi hai',
   },
   role: {
@@ -577,12 +577,12 @@ const hinglish = {
     copyFailed: 'Copy nahi hua. Phir try karein.',
   },
   dialog: {
-    title: 'Naya brief shuru karein?',
+    title: 'Naya project shuru karein?',
     description:
-      'Aapka current brief aur edits hat jayenge. Yeh undo nahi hoga.',
+      'Current brief, edits aur saved draft is device se hat jayenge.',
     close: 'Band karein',
     keepEditing: 'Brief rakhein',
-    newBrief: 'Naya brief shuru karein',
+    newBrief: 'Naya project shuru karein',
   },
   errors: {
     analysis: {

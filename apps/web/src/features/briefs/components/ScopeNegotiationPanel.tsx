@@ -14,12 +14,11 @@ import type {
   ScopeNegotiation,
 } from '../../../lib/briefs-api';
 import { uiCopy, type ContentLanguage } from '../../../lib/language';
+import type { ScopeNegotiationDraft } from '../draft-storage';
 import type {
   EditableDeliverable,
   ScopePriorityAssignments,
 } from '../output-formatters';
-
-export type ScopeProposalStatus = 'agreed' | 'awaiting' | 'draft';
 
 type ScopePriority = ScopePriorityAssignments[number]['priority'];
 
@@ -31,6 +30,7 @@ type ScopeNegotiationPanelProps = {
   isGenerating: boolean;
   language: ContentLanguage;
   negotiation: ScopeNegotiation | null;
+  scopeDraft: ScopeNegotiationDraft | null;
   onAgree: (
     proposalId: string,
     priorities: ScopePriorityAssignments,
@@ -40,6 +40,7 @@ type ScopeNegotiationPanelProps = {
     priorities: ScopePriorityAssignments,
   ) => Promise<boolean>;
   onGenerate: () => Promise<boolean>;
+  onScopeDraftChange: (draft: ScopeNegotiationDraft) => void;
 };
 
 const priorityOrder = ['essential', 'optional', 'deferred'] as const;
@@ -52,21 +53,20 @@ export function ScopeNegotiationPanel({
   isGenerating,
   language,
   negotiation,
+  scopeDraft,
   onAgree,
   onCopy,
   onGenerate,
+  onScopeDraftChange,
 }: ScopeNegotiationPanelProps) {
   const copy = uiCopy[language].negotiation;
   const firstProposal = negotiation?.proposals[0];
-  const [selectedProposalId, setSelectedProposalId] = useState<string | null>(
-    firstProposal?.id ?? null,
-  );
-  const [priorities, setPriorities] = useState<ScopePriorityAssignments>(
-    firstProposal?.priorities ?? [],
-  );
-  const [status, setStatus] = useState<ScopeProposalStatus>(
-    analysis.scopeOverlay === undefined ? 'draft' : 'agreed',
-  );
+  const selectedProposalId =
+    scopeDraft?.selectedProposalId ?? firstProposal?.id ?? null;
+  const priorities = scopeDraft?.priorities ?? firstProposal?.priorities ?? [];
+  const status =
+    scopeDraft?.status ??
+    (analysis.scopeOverlay === undefined ? 'draft' : 'agreed');
   const [isConfirmingAgreement, setIsConfirmingAgreement] = useState(false);
   const [copyResult, setCopyResult] = useState<'copied' | 'error' | null>(null);
   const requirementsById = new Map(
@@ -84,26 +84,30 @@ export function ScopeNegotiationPanel({
       return;
     }
 
-    setSelectedProposalId(proposal.id);
-    setPriorities(proposal.priorities);
-    setStatus('draft');
+    onScopeDraftChange({
+      selectedProposalId: proposal.id,
+      priorities: proposal.priorities,
+      status: 'draft',
+    });
   };
 
   const moveDeliverable = (deliverableId: string, priority: ScopePriority) => {
     const deliverable = deliverables.find(({ id }) => id === deliverableId);
-    if (deliverable === undefined) {
+    const proposalId = selectedProposalId ?? firstProposal?.id;
+    if (deliverable === undefined || proposalId === undefined) {
       return;
     }
 
     const requirementIds = new Set(deliverable.requirementIds);
-    setPriorities((currentPriorities) =>
-      currentPriorities.map((assignment) =>
+    onScopeDraftChange({
+      selectedProposalId: proposalId,
+      priorities: priorities.map((assignment) =>
         requirementIds.has(assignment.requirementId)
           ? { ...assignment, priority }
           : assignment,
       ),
-    );
-    setStatus('draft');
+      status: 'draft',
+    });
     setCopyResult(null);
   };
 
@@ -487,7 +491,6 @@ export function ScopeNegotiationPanel({
                           (applied) => {
                             if (applied) {
                               setIsConfirmingAgreement(false);
-                              setStatus('agreed');
                             }
                           },
                         );
@@ -507,7 +510,11 @@ export function ScopeNegotiationPanel({
                         (copied) => {
                           setCopyResult(copied ? 'copied' : 'error');
                           if (copied) {
-                            setStatus('awaiting');
+                            onScopeDraftChange({
+                              selectedProposalId: selectedProposal.id,
+                              priorities,
+                              status: 'awaiting',
+                            });
                           }
                         },
                       );

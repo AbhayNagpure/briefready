@@ -5,6 +5,7 @@ import type {
   ClarificationQuestion,
   Deliverable,
 } from '../../lib/briefs-api';
+import type { EditableAnalysisDraft } from './draft-storage';
 import {
   briefFieldDefinitions,
   createEditableBriefValues,
@@ -97,23 +98,44 @@ export const reconcileBriefValues = (
     ]),
   ) as EditableBriefValues;
 
-export function useEditableAnalysis(analysis: AnalyzeResponse) {
+export function useEditableAnalysis(
+  analysis: AnalyzeResponse,
+  initialDraft: EditableAnalysisDraft | null,
+  onDraftChange: (draft: EditableAnalysisDraft) => void,
+) {
   const [briefValues, setBriefValues] = useState<EditableBriefValues>(() =>
-    createEditableBriefValues(analysis.brief, analysis.language),
+    initialDraft === null
+      ? createEditableBriefValues(analysis.brief, analysis.language)
+      : initialDraft.briefValues,
   );
   const [deliverables, setDeliverables] = useState<EditableDeliverable[]>(() =>
-    analysis.deliverables.map((deliverable) => ({
-      ...deliverable,
-      completed: false,
-    })),
+    initialDraft === null
+      ? analysis.deliverables.map((deliverable) => ({
+          ...deliverable,
+          completed: false,
+        }))
+      : initialDraft.deliverables,
   );
-  const [questions, setQuestions] = useState<EditableQuestion[]>(
-    analysis.clarificationQuestions,
+  const [questions, setQuestions] = useState<EditableQuestion[]>(() =>
+    initialDraft === null
+      ? analysis.clarificationQuestions
+      : initialDraft.questions,
   );
-  const [isDirty, setIsDirty] = useState(false);
-  const editedBriefFields = useRef(new Set<BriefFieldKey>());
-  const editedDeliverableKeys = useRef(new Set<string>());
-  const editedQuestionKeys = useRef(new Set<string>());
+  const hasSavedEdits =
+    initialDraft !== null &&
+    (initialDraft.editedBriefFields.length > 0 ||
+      initialDraft.editedDeliverableKeys.length > 0 ||
+      initialDraft.editedQuestionKeys.length > 0);
+  const [isDirty, setIsDirty] = useState(hasSavedEdits);
+  const editedBriefFields = useRef(
+    new Set<BriefFieldKey>(initialDraft?.editedBriefFields ?? []),
+  );
+  const editedDeliverableKeys = useRef(
+    new Set(initialDraft?.editedDeliverableKeys ?? []),
+  );
+  const editedQuestionKeys = useRef(
+    new Set(initialDraft?.editedQuestionKeys ?? []),
+  );
 
   useEffect(() => {
     setBriefValues((currentValues) => {
@@ -145,6 +167,17 @@ export function useEditableAnalysis(analysis: AnalyzeResponse) {
       ),
     );
   }, [analysis]);
+
+  useEffect(() => {
+    onDraftChange({
+      briefValues,
+      deliverables,
+      questions,
+      editedBriefFields: [...editedBriefFields.current],
+      editedDeliverableKeys: [...editedDeliverableKeys.current],
+      editedQuestionKeys: [...editedQuestionKeys.current],
+    });
+  }, [briefValues, deliverables, onDraftChange, questions]);
 
   useEffect(() => {
     if (!isDirty) {

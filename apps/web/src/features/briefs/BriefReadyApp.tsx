@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import {
@@ -9,6 +9,12 @@ import {
 import { applyTheme, readInitialTheme } from '../../lib/theme';
 import { AnalysisWorkspace } from './components/AnalysisWorkspace';
 import { RequestInputScreen } from './components/RequestInputScreen';
+import {
+  clearProjectDraft,
+  PROJECT_DRAFT_VERSION,
+  readProjectDraft,
+  saveProjectDraft,
+} from './draft-storage';
 import type { RequesterRole } from './requester-role';
 import { useBriefAnalysis } from './useBriefAnalysis';
 
@@ -32,8 +38,10 @@ const runViewTransition = (update: () => void): void => {
 };
 
 export function BriefReadyApp() {
-  const [requesterRole, setRequesterRole] =
-    useState<RequesterRole>('freelancer');
+  const [initialDraft] = useState(() => readProjectDraft());
+  const [requesterRole, setRequesterRole] = useState<RequesterRole>(
+    initialDraft?.preferences.requesterRole ?? 'freelancer',
+  );
   const [theme, setTheme] = useState(readInitialTheme);
   const [language, setLanguage] = useState(readInitialLanguage);
   const {
@@ -44,6 +52,7 @@ export function BriefReadyApp() {
     approveScopeOption,
     answerInterviewQuestion,
     clarificationError,
+    editableAnalysis,
     error,
     finishInterview,
     interviewSnapshot,
@@ -55,20 +64,50 @@ export function BriefReadyApp() {
     isClarifying,
     isNegotiatingScope,
     request,
+    recoverableProject,
     readinessAssessment,
     readinessCriteria,
     readinessError,
     resumeInterview,
     scopeNegotiation,
+    scopeDraft,
     scopeNegotiationError,
     generateScopeOptions,
     generateReadiness,
     skipInterviewQuestion,
     startInterview,
     startNewBrief,
+    setEditableAnalysis,
+    setScopeDraft,
     updateRequest,
     updateReadinessCriterion,
-  } = useBriefAnalysis(language);
+  } = useBriefAnalysis(language, initialDraft?.project);
+
+  useEffect(() => {
+    const hasProject =
+      recoverableProject.request.length > 0 ||
+      recoverableProject.analysis !== null;
+
+    if (!hasProject) {
+      clearProjectDraft();
+      return;
+    }
+
+    const save = () => {
+      saveProjectDraft({
+        version: PROJECT_DRAFT_VERSION,
+        preferences: { language, requesterRole, theme },
+        project: recoverableProject,
+      });
+    };
+    const saveTimer = window.setTimeout(save, 200);
+    window.addEventListener('pagehide', save);
+
+    return () => {
+      window.clearTimeout(saveTimer);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [language, recoverableProject, requesterRole, theme]);
 
   useLayoutEffect(() => {
     applyTheme(theme);
@@ -93,7 +132,10 @@ export function BriefReadyApp() {
   };
 
   const handleStartNew = () => {
-    runViewTransition(startNewBrief);
+    runViewTransition(() => {
+      clearProjectDraft();
+      startNewBrief();
+    });
   };
 
   if (analysis) {
@@ -101,6 +143,7 @@ export function BriefReadyApp() {
       <AnalysisWorkspace
         analysis={analysis}
         clarificationError={clarificationError}
+        editableAnalysis={editableAnalysis}
         interviewSnapshot={interviewSnapshot}
         isApplyingScope={isApplyingScope}
         isApprovingReadiness={isApprovingReadiness}
@@ -119,6 +162,8 @@ export function BriefReadyApp() {
         onGenerateReadiness={generateReadiness}
         onGenerateScopeOptions={generateScopeOptions}
         onLanguageChange={changeLanguage}
+        onEditableAnalysisChange={setEditableAnalysis}
+        onScopeDraftChange={setScopeDraft}
         onStartNew={handleStartNew}
         onThemeToggle={toggleTheme}
         onUpdateReadinessCriterion={updateReadinessCriterion}
@@ -127,6 +172,7 @@ export function BriefReadyApp() {
         readinessError={readinessError}
         hasReadinessEdits={hasReadinessEdits}
         scopeNegotiation={scopeNegotiation}
+        scopeDraft={scopeDraft}
         scopeNegotiationError={scopeNegotiationError}
         theme={theme}
       />

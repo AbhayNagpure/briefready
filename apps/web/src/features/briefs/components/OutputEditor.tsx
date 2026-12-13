@@ -37,6 +37,7 @@ import {
   type BriefFieldKey,
   type ScopePriorityAssignments,
 } from '../output-formatters';
+import type { ScopeNegotiationDraft } from '../draft-storage';
 import type { EditableAcceptanceCriterion } from '../readiness-state';
 import type { useEditableAnalysis } from '../useEditableAnalysis';
 import { ClarificationFlow } from './ClarificationFlow';
@@ -100,7 +101,9 @@ type OutputEditorProps = {
   readinessError: string | null;
   hasReadinessEdits: boolean;
   scopeNegotiation: ScopeNegotiation | null;
+  scopeDraft: ScopeNegotiationDraft | null;
   scopeNegotiationError: string | null;
+  onScopeDraftChange: (draft: ScopeNegotiationDraft) => void;
 };
 
 type BriefValueDisplayProps = {
@@ -210,7 +213,9 @@ export function OutputEditor({
   readinessError,
   hasReadinessEdits,
   scopeNegotiation,
+  scopeDraft,
   scopeNegotiationError,
+  onScopeDraftChange,
 }: OutputEditorProps) {
   const copy = uiCopy[language];
   const sections = [
@@ -882,9 +887,11 @@ export function OutputEditor({
               isGenerating={isNegotiatingScope}
               language={language}
               negotiation={scopeNegotiation}
+              scopeDraft={scopeDraft}
               onAgree={agreeScopeProposal}
               onCopy={copyScopeProposal}
               onGenerate={onGenerateScopeOptions}
+              onScopeDraftChange={onScopeDraftChange}
             />
           ) : null}
 
