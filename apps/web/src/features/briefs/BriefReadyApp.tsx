@@ -173,7 +173,6 @@ export function BriefReadyApp() {
   if (analysis) {
     return (
       <AnalysisWorkspace
-        requesterRole={requesterRole}
         analysis={analysis}
         clarificationError={clarificationError}
         draftSaveStatus={draftSaveStatus}

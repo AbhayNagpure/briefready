@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type {
-  AnalyzeResponse,
-  ClarificationQuestion,
-  Deliverable,
-} from '../../lib/briefs-api';
+import type { AnalyzeResponse } from '../../lib/briefs-api';
 import type { EditableAnalysisDraft } from './draft-storage';
 import {
   briefFieldDefinitions,
@@ -14,11 +10,6 @@ import {
   type EditableDeliverable,
   type EditableQuestion,
 } from './output-formatters';
-
-type DeliverableUpdates = Partial<
-  Pick<EditableDeliverable, 'completed' | 'description' | 'name'>
->;
-type QuestionUpdates = Partial<Pick<EditableQuestion, 'priority' | 'question'>>;
 
 export const requirementLinkKey = (requirementIds: readonly string[]) =>
   [...requirementIds].sort().join('|');
@@ -44,35 +35,6 @@ export const reconcileDeliverables = (
           description: edited.description,
           name: edited.name,
         }
-      : item;
-  });
-
-  for (const item of current) {
-    const key = requirementLinkKey(item.requirementIds);
-    if (editedKeys.has(key) && !incomingKeys.has(key)) {
-      merged.push({ ...item, id: `preserved-${item.id}-${key}` });
-    }
-  }
-
-  return merged;
-};
-
-export const reconcileQuestions = (
-  current: readonly EditableQuestion[],
-  incoming: readonly EditableQuestion[],
-  editedKeys: ReadonlySet<string>,
-): EditableQuestion[] => {
-  const currentByKey = new Map(
-    current.map((item) => [requirementLinkKey(item.requirementIds), item]),
-  );
-  const incomingKeys = new Set(
-    incoming.map((item) => requirementLinkKey(item.requirementIds)),
-  );
-  const merged = incoming.map((item) => {
-    const key = requirementLinkKey(item.requirementIds);
-    const edited = currentByKey.get(key);
-    return editedKeys.has(key) && edited !== undefined
-      ? { ...item, priority: edited.priority, question: edited.question }
       : item;
   });
 
@@ -116,19 +78,17 @@ export function useEditableAnalysis(
         }))
       : initialDraft.deliverables,
   );
-  const [questions, setQuestions] = useState<EditableQuestion[]>(() =>
-    initialDraft === null
-      ? analysis.clarificationQuestions
-      : initialDraft.questions,
-  );
   const editedBriefFields = useRef(
     new Set<BriefFieldKey>(initialDraft?.editedBriefFields ?? []),
   );
   const editedDeliverableKeys = useRef(
     new Set(initialDraft?.editedDeliverableKeys ?? []),
   );
-  const editedQuestionKeys = useRef(
-    new Set(initialDraft?.editedQuestionKeys ?? []),
+  const preservedQuestions = useRef<EditableQuestion[]>(
+    initialDraft?.questions ?? analysis.clarificationQuestions,
+  );
+  const preservedQuestionKeys = useRef<string[]>(
+    initialDraft?.editedQuestionKeys ?? [],
   );
 
   useEffect(() => {
@@ -153,25 +113,19 @@ export function useEditableAnalysis(
         editedDeliverableKeys.current,
       ),
     );
-    setQuestions((currentQuestions) =>
-      reconcileQuestions(
-        currentQuestions,
-        analysis.clarificationQuestions,
-        editedQuestionKeys.current,
-      ),
-    );
+    preservedQuestions.current = analysis.clarificationQuestions;
   }, [analysis]);
 
   useEffect(() => {
     onDraftChange({
       briefValues,
       deliverables,
-      questions,
+      questions: preservedQuestions.current,
       editedBriefFields: [...editedBriefFields.current],
       editedDeliverableKeys: [...editedDeliverableKeys.current],
-      editedQuestionKeys: [...editedQuestionKeys.current],
+      editedQuestionKeys: preservedQuestionKeys.current,
     });
-  }, [briefValues, deliverables, onDraftChange, questions]);
+  }, [briefValues, deliverables, onDraftChange]);
 
   const updateBriefField = useCallback((key: BriefFieldKey, value: string) => {
     editedBriefFields.current.add(key);
@@ -180,42 +134,6 @@ export function useEditableAnalysis(
       [key]: value,
     }));
   }, []);
-
-  const updateDeliverable = useCallback(
-    (id: Deliverable['id'], updates: DeliverableUpdates) => {
-      setDeliverables((currentDeliverables) =>
-        currentDeliverables.map((deliverable) => {
-          if (deliverable.id !== id) {
-            return deliverable;
-          }
-
-          editedDeliverableKeys.current.add(
-            requirementLinkKey(deliverable.requirementIds),
-          );
-          return { ...deliverable, ...updates };
-        }),
-      );
-    },
-    [],
-  );
-
-  const updateQuestion = useCallback(
-    (id: ClarificationQuestion['id'], updates: QuestionUpdates) => {
-      setQuestions((currentQuestions) =>
-        currentQuestions.map((question) => {
-          if (question.id !== id) {
-            return question;
-          }
-
-          editedQuestionKeys.current.add(
-            requirementLinkKey(question.requirementIds),
-          );
-          return { ...question, ...updates };
-        }),
-      );
-    },
-    [],
-  );
 
   const isBriefFieldEdited = useCallback(
     (key: BriefFieldKey) => editedBriefFields.current.has(key),
@@ -226,9 +144,6 @@ export function useEditableAnalysis(
     briefValues,
     deliverables,
     isBriefFieldEdited,
-    questions,
     updateBriefField,
-    updateDeliverable,
-    updateQuestion,
   };
 }

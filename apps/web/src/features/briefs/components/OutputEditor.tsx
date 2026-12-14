@@ -2,12 +2,12 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Circle,
   CircleDashed,
+  CircleDot,
   CircleHelp,
   Copy as CopyIcon,
   FileText,
-  ListChecks,
-  MessageCircleQuestion,
   Pencil,
   ShieldCheck,
   SlidersHorizontal,
@@ -31,8 +31,6 @@ import {
   briefFieldGroupsFor,
   editableBriefFieldStatus,
   formatBriefForCopy,
-  formatDeliverablesForCopy,
-  formatQuestionsForCopy,
   formatAcceptanceChecklistForCopy,
   formatScopeProposalForCopy,
   type BriefFieldKey,
@@ -44,16 +42,19 @@ import type {
 } from '../draft-storage';
 import type { EditableAcceptanceCriterion } from '../readiness-state';
 import type { useEditableAnalysis } from '../useEditableAnalysis';
-import type { RequesterRole } from '../requester-role';
-import { recommendedWorkspaceStep } from '../workspace-guidance';
+import {
+  workspaceProgressStages,
+  workspaceStageAction,
+  type WorkspaceProgressStage,
+  type WorkspaceProgressStageId,
+} from '../workspace-guidance';
 import { ClarificationFlow } from './ClarificationFlow';
 import { DraftSaveIndicator } from './DraftSaveIndicator';
 import { ScopeNegotiationPanel } from './ScopeNegotiationPanel';
 import { ReadinessPanel } from './ReadinessPanel';
 import { nextWorkspaceTabIndex } from './workspace-tabs';
 
-type OutputSection =
-  'brief' | 'deliverables' | 'questions' | 'scope' | 'readiness';
+type OutputSection = 'brief' | 'scope' | 'readiness';
 type CopyStatus = 'copied' | 'error' | 'idle';
 
 const copyText = async (text: string): Promise<void> => {
@@ -80,7 +81,6 @@ const copyText = async (text: string): Promise<void> => {
 };
 
 type OutputEditorProps = {
-  requesterRole: RequesterRole;
   analysis: AnalyzeResponse;
   clarificationError: string | null;
   draftSaveStatus: ProjectDraftSaveStatus;
@@ -196,8 +196,82 @@ function BriefValueDisplay({
   );
 }
 
+export function WorkspaceProgressIndicator({
+  canOpenInterview = false,
+  isBusy = false,
+  language,
+  onSelectStage,
+  stages,
+}: {
+  canOpenInterview?: boolean;
+  isBusy?: boolean;
+  language: ContentLanguage;
+  onSelectStage: (stageId: WorkspaceProgressStageId) => void;
+  stages: readonly WorkspaceProgressStage[];
+}) {
+  const copy = uiCopy[language].workspace;
+
+  return (
+    <nav className="mt-4" aria-label={copy.progressLabel}>
+      <ol className="grid grid-cols-4 gap-1.5 sm:gap-3">
+        {stages.map(({ id, status }) => {
+          const Icon =
+            status === 'completed'
+              ? CheckCircle2
+              : status === 'current'
+                ? CircleDot
+                : Circle;
+          const isQuestionsBusy =
+            id === 'questions' && canOpenInterview && isBusy;
+          const statusClasses =
+            status === 'completed'
+              ? 'text-positive hover:bg-surface-subtle'
+              : status === 'current'
+                ? 'bg-accent-soft/75 text-accent hover:bg-accent-soft'
+                : 'text-text-muted hover:bg-surface-subtle hover:text-text-secondary';
+          const labelWeightClass =
+            status === 'current'
+              ? 'font-semibold'
+              : status === 'completed'
+                ? 'font-medium'
+                : 'font-normal';
+
+          return (
+            <li key={id} className="min-w-0">
+              <button
+                type="button"
+                aria-current={status === 'current' ? 'step' : undefined}
+                aria-disabled={isQuestionsBusy ? true : undefined}
+                data-stage={id}
+                data-status={status}
+                className={`workspace-stepper__button flex min-h-11 w-full min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface aria-disabled:cursor-not-allowed aria-disabled:opacity-60 ${statusClasses}`}
+                onClick={() => onSelectStage(id)}
+              >
+                <Icon
+                  aria-hidden="true"
+                  className="workspace-stepper__icon size-5 shrink-0"
+                  strokeWidth={status === 'current' ? 2 : 1.75}
+                />
+                <span
+                  className={`text-[11px] leading-4 sm:text-xs ${labelWeightClass}`}
+                >
+                  {copy.stages[id]}
+                </span>
+                {status !== 'current' ? (
+                  <span className="sr-only">
+                    {` (${copy.stageStatus[status]})`}
+                  </span>
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
 export function OutputEditor({
-  requesterRole,
   analysis,
   clarificationError,
   draftSaveStatus,
@@ -232,12 +306,6 @@ export function OutputEditor({
   const copy = uiCopy[language];
   const sections = [
     { id: 'brief', label: copy.output.brief, icon: FileText },
-    { id: 'deliverables', label: copy.output.deliverables, icon: ListChecks },
-    {
-      id: 'questions',
-      label: copy.output.questions,
-      icon: MessageCircleQuestion,
-    },
     {
       id: 'scope',
       label: copy.output.scopePlan,
@@ -296,25 +364,13 @@ export function OutputEditor({
   const canOpenInterview =
     interviewSnapshot?.phase === 'reviewing' ||
     (interviewSnapshot?.phase !== 'complete' && currentQuestions.length > 0);
-  const recommendedStep = recommendedWorkspaceStep({
+  const progressStages = workspaceProgressStages({
     analysis,
     interviewSnapshot,
     readinessAssessment,
     hasReadinessEdits,
     scopeDraft,
   });
-  const guidance = copy.workspace.steps[recommendedStep];
-  const recommendedSection = {
-    questions: null,
-    reviewAnswers: null,
-    scope: 'scope',
-    agreement: 'scope',
-    readiness: 'readiness',
-    blockers: 'readiness',
-    checklist: 'readiness',
-    brief: 'brief',
-    share: null,
-  } as const;
   const isBusy =
     isClarifying ||
     isApplyingScope ||
@@ -330,13 +386,6 @@ export function OutputEditor({
           editor.briefValues,
           analysis.language,
         );
-      case 'deliverables':
-        return formatDeliverablesForCopy(
-          editor.deliverables,
-          analysis.language,
-        );
-      case 'questions':
-        return formatQuestionsForCopy(editor.questions, analysis.language);
       case 'scope':
         return editor.briefValues.scope;
       case 'readiness':
@@ -382,24 +431,17 @@ export function OutputEditor({
     setIsClarificationClosing(true);
   };
 
-  const followRecommendation = () => {
-    if (
-      recommendedStep === 'questions' ||
-      recommendedStep === 'reviewAnswers'
-    ) {
-      openClarification();
-    } else if (recommendedStep === 'share') {
-      selectSection('brief');
-      void copySection(
-        formatBriefForCopy(
-          analysis.brief,
-          editor.briefValues,
-          analysis.language,
-        ),
-      );
-    } else {
-      selectSection(recommendedSection[recommendedStep]);
+  const selectStage = (stageId: WorkspaceProgressStageId) => {
+    const target = workspaceStageAction(stageId, canOpenInterview);
+
+    if (target.type === 'clarification') {
+      if (!isBusy) {
+        openClarification();
+      }
+      return;
     }
+
+    selectSection(target.section);
   };
 
   const toggleBriefGroup = (groupIndex: number) => {
@@ -479,7 +521,7 @@ export function OutputEditor({
     >
       <div className="p-5 sm:p-6">
         <div className="output-editor__toolbar sticky top-16 z-20 -mx-5 -mt-5 bg-surface px-5 pb-2 pt-5 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex items-start justify-between gap-3 sm:items-center">
             <div className="min-w-0">
               <h2 id="output-heading" className="text-lg font-semibold">
                 {copy.workspace.title}
@@ -490,58 +532,44 @@ export function OutputEditor({
                 status={draftSaveStatus}
               />
             </div>
-            {!isClarificationOpen ? (
-              <div className="flex flex-wrap gap-2">
-                {recommendedSection[recommendedStep] !== activeSection ? (
-                  <Button
-                    className="h-auto min-h-11 max-w-full rounded-lg px-4 py-2"
-                    onClick={followRecommendation}
-                    disabled={isBusy}
-                    variant={
-                      activeSection === 'scope' || activeSection === 'readiness'
-                        ? 'secondary'
-                        : 'primary'
-                    }
-                  >
-                    {guidance.action}
-                  </Button>
-                ) : null}
-                {activeSection === 'readiness' ? null : (
-                  <Button
-                    className="size-11 min-h-11 min-w-11 rounded-lg p-0"
-                    variant="secondary"
-                    aria-label={
-                      copyStatus === 'copied'
-                        ? copy.output.copied
-                        : copy.output.copy
-                    }
-                    title={
-                      copyStatus === 'copied'
-                        ? copy.output.copied
-                        : copy.output.copy
-                    }
-                    onClick={() => void copySection()}
-                  >
-                    {copyStatus === 'copied' ? (
-                      <Check aria-hidden="true" />
-                    ) : (
-                      <CopyIcon aria-hidden="true" />
-                    )}
-                  </Button>
+            {!isClarificationOpen && activeSection !== 'readiness' ? (
+              <Button
+                className="size-11 min-h-11 min-w-11 shrink-0 rounded-lg p-0"
+                variant="secondary"
+                aria-label={
+                  copyStatus === 'copied'
+                    ? copy.output.copied
+                    : copy.output.copy
+                }
+                title={
+                  copyStatus === 'copied'
+                    ? copy.output.copied
+                    : copy.output.copy
+                }
+                onClick={() => void copySection()}
+              >
+                {copyStatus === 'copied' ? (
+                  <Check aria-hidden="true" />
+                ) : (
+                  <CopyIcon aria-hidden="true" />
                 )}
-              </div>
+              </Button>
             ) : null}
           </div>
 
           {!isClarificationOpen ? (
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-text-secondary">
-              {guidance[requesterRole]}
-            </p>
+            <WorkspaceProgressIndicator
+              canOpenInterview={canOpenInterview}
+              isBusy={isBusy}
+              language={language}
+              onSelectStage={selectStage}
+              stages={progressStages}
+            />
           ) : null}
 
           {!isClarificationOpen ? (
             <div
-              className="mt-3 flex gap-1 overflow-x-auto border-b border-border"
+              className="mt-3 flex gap-2 overflow-x-auto border-b border-border sm:gap-3"
               role="tablist"
               aria-label={copy.output.sectionsLabel}
             >
@@ -557,7 +585,7 @@ export function OutputEditor({
                   tabIndex={activeSection === id ? 0 : -1}
                   aria-selected={activeSection === id}
                   aria-controls={`${id}-panel`}
-                  className={`flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+                  className={`flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-3.5 ${
                     activeSection === id
                       ? 'border-accent text-foreground'
                       : 'border-transparent text-text-secondary hover:border-border-strong hover:text-foreground'
@@ -844,173 +872,6 @@ export function OutputEditor({
                   </section>
                 );
               })}
-            </div>
-          ) : null}
-
-          {activeSection === 'deliverables' ? (
-            <div
-              id="deliverables-panel"
-              role="tabpanel"
-              aria-labelledby="deliverables-tab"
-            >
-              {editor.deliverables.length === 0 ? (
-                <p className="py-8 text-sm text-text-secondary">
-                  {copy.output.noDeliverables}
-                </p>
-              ) : (
-                <div className="divide-y divide-border">
-                  {editor.deliverables.map((deliverable) => (
-                    <article key={deliverable.id} className="py-4">
-                      <div className="flex items-start gap-3">
-                        <input
-                          id={`${deliverable.id}-completed`}
-                          type="checkbox"
-                          aria-label={copy.output.markComplete(
-                            deliverable.name,
-                          )}
-                          className="mt-1 size-4 shrink-0 accent-accent"
-                          checked={deliverable.completed}
-                          onChange={(event) => {
-                            markEdited();
-                            editor.updateDeliverable(deliverable.id, {
-                              completed: event.target.checked,
-                            });
-                          }}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <label
-                            htmlFor={`${deliverable.id}-name`}
-                            className="sr-only"
-                          >
-                            {copy.output.deliverableName}
-                          </label>
-                          <input
-                            id={`${deliverable.id}-name`}
-                            className="output-editor__title-input h-10 w-full rounded-md border px-3 text-sm font-medium text-foreground transition-[background-color,border-color,box-shadow] duration-150 placeholder:text-text-muted focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/20"
-                            value={deliverable.name}
-                            onChange={(event) => {
-                              markEdited();
-                              editor.updateDeliverable(deliverable.id, {
-                                name: event.target.value,
-                              });
-                            }}
-                          />
-                          <label
-                            htmlFor={`${deliverable.id}-description`}
-                            className="sr-only"
-                          >
-                            {copy.output.deliverableDescription}
-                          </label>
-                          <AutoResizeTextarea
-                            id={`${deliverable.id}-description`}
-                            className="output-editor__field mt-2"
-                            textareaSize="compact"
-                            value={deliverable.description}
-                            onChange={(event) => {
-                              markEdited();
-                              editor.updateDeliverable(deliverable.id, {
-                                description: event.target.value,
-                              });
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          {activeSection === 'questions' ? (
-            <div
-              id="questions-panel"
-              role="tabpanel"
-              aria-labelledby="questions-tab"
-            >
-              {canOpenInterview &&
-              recommendedStep !== 'questions' &&
-              recommendedStep !== 'reviewAnswers' ? (
-                <Button
-                  className="mt-4"
-                  variant="secondary"
-                  disabled={isBusy}
-                  onClick={openClarification}
-                >
-                  {copy.output.answerQuestions()}
-                </Button>
-              ) : null}
-              {editor.questions.length === 0 ? (
-                <p className="py-8 text-sm text-text-secondary">
-                  {copy.output.noQuestions}
-                </p>
-              ) : (
-                <div className="divide-y divide-border">
-                  {editor.questions.map((question, index) => (
-                    <article key={question.id} className="py-4">
-                      <div className="min-w-0">
-                        <div className="flex items-center justify-between gap-4">
-                          <span className="text-xs text-text-muted">
-                            {copy.output.question(index + 1)}
-                          </span>
-                          <label className="flex items-center gap-2 text-xs text-text-secondary">
-                            {copy.output.priority}
-                            <select
-                              className="h-8 rounded-sm border border-border-strong bg-surface px-2 text-xs text-foreground focus-visible:border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/20"
-                              value={question.priority}
-                              onChange={(event) => {
-                                markEdited();
-                                editor.updateQuestion(question.id, {
-                                  priority: event.target
-                                    .value as typeof question.priority,
-                                });
-                              }}
-                            >
-                              <option value="high">{copy.output.high}</option>
-                              <option value="medium">
-                                {copy.output.medium}
-                              </option>
-                              <option value="low">{copy.output.low}</option>
-                            </select>
-                          </label>
-                        </div>
-                        <div className="mt-2">
-                          <label
-                            htmlFor={`${question.id}-question`}
-                            className="sr-only"
-                          >
-                            {copy.output.question(index + 1)}
-                          </label>
-                          <AutoResizeTextarea
-                            id={`${question.id}-question`}
-                            className="output-editor__field"
-                            textareaSize="compact"
-                            value={question.question}
-                            onChange={(event) => {
-                              markEdited();
-                              editor.updateQuestion(question.id, {
-                                question: event.target.value,
-                              });
-                            }}
-                          />
-                          {question.suggestedAnswers.length > 0 ? (
-                            <ul className="mt-2 space-y-1 text-xs leading-5 text-text-secondary">
-                              {question.suggestedAnswers.map((option) => (
-                                <li key={option.label}>
-                                  {option.label}
-                                  {option.tradeoff === null
-                                    ? ''
-                                    : ` — ${option.tradeoff}`}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : null}
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
             </div>
           ) : null}
 

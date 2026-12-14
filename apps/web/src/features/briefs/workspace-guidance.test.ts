@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ReadinessAssessment } from '../../lib/briefs-api';
+import type {
+  AnalyzeResponse,
+  ReadinessAssessment,
+} from '../../lib/briefs-api';
 import { uiCopy } from '../../lib/language';
-import { recommendedWorkspaceStep } from './workspace-guidance';
+import {
+  recommendedWorkspaceStep,
+  workspaceProgressStages,
+  workspaceStageAction,
+} from './workspace-guidance';
 
 type GuidanceState = Parameters<typeof recommendedWorkspaceStep>[0];
 const state = (overrides: Partial<GuidanceState> = {}): GuidanceState => ({
@@ -161,4 +168,287 @@ describe('workspace next action', () => {
       }
     },
   );
+});
+
+type ProgressState = Parameters<typeof workspaceProgressStages>[0];
+
+const confirmedRequirement: AnalyzeResponse['requirements'][number] = {
+  id: 'req-1',
+  category: 'functionality',
+  label: 'Video',
+  status: 'confirmed',
+  value: 'Edit the video',
+  evidence: [
+    {
+      source: 'original_request',
+      excerpt: 'Edit the video',
+      startIndex: 0,
+      endIndex: 14,
+    },
+  ],
+};
+
+const missingRequirement: AnalyzeResponse['requirements'][number] = {
+  id: 'req-2',
+  category: 'design',
+  label: 'Music',
+  status: 'missing',
+  value: 'To be confirmed',
+};
+
+const progressState = (
+  overrides: Partial<ProgressState> = {},
+): ProgressState => ({
+  ...state(),
+  analysis: {
+    ...state().analysis,
+    requirements: [confirmedRequirement, missingRequirement],
+  },
+  ...overrides,
+});
+
+describe('workspace progress stages', () => {
+  it('starts on Review brief when no deliverables or questions exist', () => {
+    expect(
+      workspaceProgressStages(
+        progressState({
+          analysis: {
+            requirements: [],
+            deliverables: [],
+            clarificationQuestions: [],
+          },
+        }),
+      ),
+    ).toEqual([
+      { id: 'review', status: 'current' },
+      { id: 'questions', status: 'pending' },
+      { id: 'scope', status: 'pending' },
+      { id: 'readiness', status: 'pending' },
+    ]);
+  });
+
+  it('marks Review brief completed and Answer questions current when questions remain', () => {
+    expect(workspaceProgressStages(progressState())).toEqual([
+      { id: 'review', status: 'completed' },
+      { id: 'questions', status: 'current' },
+      { id: 'scope', status: 'pending' },
+      { id: 'readiness', status: 'pending' },
+    ]);
+  });
+
+  it('marks Answer questions complete only after the interview is completed and reviewed, while keeping unreviewed or empty completions incomplete', () => {
+    expect(
+      workspaceProgressStages(
+        progressState({
+          interviewSnapshot: {
+            phase: 'reviewing',
+            answerHistory: [
+              {
+                id: 'ans-1',
+                questionId: 'question-1',
+                question: 'Which music?',
+                status: 'answered',
+                answer: 'Acoustic guitar',
+              },
+            ],
+            skippedDecisions: [],
+          },
+        }),
+      ),
+    ).toEqual([
+      { id: 'review', status: 'completed' },
+      { id: 'questions', status: 'current' },
+      { id: 'scope', status: 'pending' },
+      { id: 'readiness', status: 'pending' },
+    ]);
+
+    expect(
+      workspaceProgressStages(
+        progressState({
+          interviewSnapshot: {
+            phase: 'complete',
+            answerHistory: [],
+            skippedDecisions: [],
+          },
+        }),
+      ),
+    ).toEqual([
+      { id: 'review', status: 'completed' },
+      { id: 'questions', status: 'pending' },
+      { id: 'scope', status: 'current' },
+      { id: 'readiness', status: 'pending' },
+    ]);
+
+    expect(
+      workspaceProgressStages(
+        progressState({
+          interviewSnapshot: { phase: 'complete' },
+          analysis: {
+            ...progressState().analysis,
+            clarificationQuestions: [],
+          },
+        }),
+      ),
+    ).toEqual([
+      { id: 'review', status: 'completed' },
+      { id: 'questions', status: 'pending' },
+      { id: 'scope', status: 'current' },
+      { id: 'readiness', status: 'pending' },
+    ]);
+
+    expect(
+      workspaceProgressStages(
+        progressState({
+          interviewSnapshot: {
+            phase: 'complete',
+            answerHistory: [],
+            skippedDecisions: [
+              {
+                requirementId: 'req-2',
+                askedAtRevision: 1,
+                questionKey: 'which music',
+              },
+            ],
+          },
+        }),
+      ),
+    ).toEqual([
+      { id: 'review', status: 'completed' },
+      { id: 'questions', status: 'completed' },
+      { id: 'scope', status: 'current' },
+      { id: 'readiness', status: 'pending' },
+    ]);
+  });
+
+  it('maps each progress stage click to its corresponding workspace target', () => {
+    expect(workspaceStageAction('review', true)).toEqual({
+      type: 'section',
+      section: 'brief',
+    });
+    expect(workspaceStageAction('questions', true)).toEqual({
+      type: 'clarification',
+    });
+    expect(workspaceStageAction('questions', false)).toEqual({
+      type: 'section',
+      section: 'brief',
+    });
+    expect(workspaceStageAction('scope', true)).toEqual({
+      type: 'section',
+      section: 'scope',
+    });
+    expect(workspaceStageAction('readiness', false)).toEqual({
+      type: 'section',
+      section: 'readiness',
+    });
+  });
+
+  it('never marks Agree on work completed before scopeOverlay is approved', () => {
+    expect(
+      workspaceProgressStages(
+        progressState({
+          interviewSnapshot: { phase: 'complete' },
+          scopeDraft: { status: 'awaiting' },
+          analysis: {
+            requirements: [confirmedRequirement],
+            deliverables: state().analysis.deliverables,
+            clarificationQuestions: [],
+          },
+        }),
+      ),
+    ).toEqual([
+      { id: 'review', status: 'completed' },
+      { id: 'questions', status: 'completed' },
+      { id: 'scope', status: 'current' },
+      { id: 'readiness', status: 'pending' },
+    ]);
+  });
+
+  it('keeps Ready to start current when blockers or unapproved edits exist', () => {
+    const withScope: ProgressState['analysis'] = {
+      requirements: [confirmedRequirement],
+      deliverables: state().analysis.deliverables,
+      clarificationQuestions: [],
+      scopeOverlay: {
+        analysisFingerprint: '0'.repeat(64),
+        proposalId: 'proposal-1',
+        proposalTitle: 'Video project',
+        priorities: [{ requirementId: 'req-1', priority: 'essential' }],
+      },
+      readinessOverlay: {
+        analysisFingerprint: '0'.repeat(64),
+        criteria: [],
+      },
+    };
+
+    expect(
+      workspaceProgressStages(
+        progressState({
+          analysis: withScope,
+          readinessAssessment: assessment({
+            status: 'ready_to_start',
+            acceptanceCriteriaApproved: true,
+            unresolvedDecisions: [
+              { requirementId: 'req-2', classification: 'blocking' },
+            ],
+          }),
+        }),
+      ),
+    ).toEqual([
+      { id: 'review', status: 'completed' },
+      { id: 'questions', status: 'completed' },
+      { id: 'scope', status: 'completed' },
+      { id: 'readiness', status: 'current' },
+    ]);
+
+    expect(
+      workspaceProgressStages(
+        progressState({
+          analysis: withScope,
+          hasReadinessEdits: true,
+          readinessAssessment: assessment({
+            status: 'ready_to_start',
+            acceptanceCriteriaApproved: true,
+          }),
+        }),
+      ),
+    ).toEqual([
+      { id: 'review', status: 'completed' },
+      { id: 'questions', status: 'completed' },
+      { id: 'scope', status: 'completed' },
+      { id: 'readiness', status: 'current' },
+    ]);
+  });
+
+  it('marks Ready to start completed only after approval with no blockers or edits', () => {
+    expect(
+      workspaceProgressStages(
+        progressState({
+          analysis: {
+            requirements: [confirmedRequirement],
+            deliverables: state().analysis.deliverables,
+            clarificationQuestions: [],
+            scopeOverlay: {
+              analysisFingerprint: '0'.repeat(64),
+              proposalId: 'proposal-1',
+              proposalTitle: 'Video project',
+              priorities: [{ requirementId: 'req-1', priority: 'essential' }],
+            },
+            readinessOverlay: {
+              analysisFingerprint: '0'.repeat(64),
+              criteria: [],
+            },
+          },
+          readinessAssessment: assessment({
+            status: 'ready_to_start',
+            acceptanceCriteriaApproved: true,
+          }),
+        }),
+      ),
+    ).toEqual([
+      { id: 'review', status: 'completed' },
+      { id: 'questions', status: 'completed' },
+      { id: 'scope', status: 'completed' },
+      { id: 'readiness', status: 'completed' },
+    ]);
+  });
 });

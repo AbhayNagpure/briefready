@@ -4,7 +4,6 @@ import type { EditableBriefValues } from './output-formatters';
 import {
   reconcileDeliverables,
   reconcileBriefValues,
-  reconcileQuestions,
 } from './useEditableAnalysis';
 
 const briefValues = (value: string): EditableBriefValues => ({
@@ -71,39 +70,6 @@ describe('editable analysis reconciliation', () => {
       {
         ...current[0],
         id: 'preserved-deliverable-1-requirement-1',
-      },
-    ]);
-  });
-
-  it('keeps an edited question with its requirement when server IDs shift', () => {
-    const current = [
-      {
-        id: 'question-2',
-        question: 'Edited functionality question?',
-        whyItMatters: 'It changes the work.',
-        suggestedAnswers: [],
-        priority: 'medium' as const,
-        requirementIds: ['requirement-7'],
-      },
-    ];
-    const incoming = [
-      {
-        id: 'question-1',
-        question: 'What functionality is required?',
-        whyItMatters: 'It changes the work.',
-        suggestedAnswers: [],
-        priority: 'high' as const,
-        requirementIds: ['requirement-7'],
-      },
-    ];
-
-    expect(
-      reconcileQuestions(current, incoming, new Set(['requirement-7'])),
-    ).toEqual([
-      {
-        ...incoming[0],
-        question: 'Edited functionality question?',
-        priority: 'medium',
       },
     ]);
   });

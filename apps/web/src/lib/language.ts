@@ -94,6 +94,18 @@ const english = {
   },
   workspace: {
     title: 'Your project plan',
+    progressLabel: 'Project progress',
+    stages: {
+      review: 'Review brief',
+      questions: 'Answer questions',
+      scope: 'Agree on work',
+      readiness: 'Ready to start',
+    },
+    stageStatus: {
+      completed: 'completed',
+      current: 'current',
+      pending: 'pending',
+    },
     steps: {
       questions: {
         action: 'Answer Questions',
@@ -497,6 +509,18 @@ const hinglish = {
   },
   workspace: {
     title: 'Aapka project plan',
+    progressLabel: 'Project progress',
+    stages: {
+      review: 'Brief check karein',
+      questions: 'Questions ka answer dein',
+      scope: 'Kaam tay karein',
+      readiness: 'Start karne ke liye ready',
+    },
+    stageStatus: {
+      completed: 'complete',
+      current: 'current',
+      pending: 'baaki',
+    },
     steps: {
       questions: {
         action: 'Questions ka answer dein',
