@@ -23,6 +23,7 @@ import {
   type ScopeConflictDriver,
   type ScopeNegotiationFinding,
 } from '../../contracts/http/scope-negotiation.js';
+import { scopeNegotiableRequirementIds } from '../../contracts/http/scope-negotiation-eligibility.js';
 import { removeApprovedReadiness } from './readiness.service.js';
 
 const relevantConstraintCategories = new Set<RequirementCategory>([
@@ -75,13 +76,8 @@ export class StaleScopeProposalError extends Error {
   }
 }
 
-const negotiableRequirementIds = (analysis: AnalyzeResponse): Set<string> =>
-  new Set(
-    analysis.deliverables.flatMap(({ requirementIds }) => requirementIds),
-  );
-
 const relevantRequirements = (analysis: AnalyzeResponse): Requirement[] => {
-  const negotiableIds = negotiableRequirementIds(analysis);
+  const negotiableIds = scopeNegotiableRequirementIds(analysis);
 
   return analysis.requirements
     .filter(
@@ -337,7 +333,7 @@ export const reconcileApprovedScopeOverlay = (
     return updatedAnalysis;
   }
 
-  const updatedRequirementIds = negotiableRequirementIds(updatedAnalysis);
+  const updatedRequirementIds = scopeNegotiableRequirementIds(updatedAnalysis);
   const assignmentsStillComplete =
     overlay.priorities.length === updatedRequirementIds.size &&
     overlay.priorities.every(({ requirementId }) =>

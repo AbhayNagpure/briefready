@@ -6,6 +6,7 @@ import {
   scopePriorityAssignmentSchema,
 } from './brief.js';
 import { identifierSchema, nonWhitespaceStringSchema } from './common.js';
+import { scopeNegotiableRequirementIds } from './scope-negotiation-eligibility.js';
 
 export const scopeConflictDriverSchema = z.enum([
   'scope',
@@ -123,18 +124,13 @@ export const scopeNegotiationSchema = z
     });
   });
 
-const negotiableRequirementIds = (analysis: AnalyzeResponse): Set<string> =>
-  new Set(
-    analysis.deliverables.flatMap(({ requirementIds }) => requirementIds),
-  );
-
 const addProposalReferenceIssues = (
   analysis: AnalyzeResponse,
   negotiation: z.infer<typeof scopeNegotiationSchema>,
   context: z.RefinementCtx,
 ): void => {
   const requirementIds = new Set(analysis.requirements.map(({ id }) => id));
-  const negotiableIds = negotiableRequirementIds(analysis);
+  const negotiableIds = scopeNegotiableRequirementIds(analysis);
 
   negotiation.findings.forEach((finding, findingIndex) => {
     if (finding.type !== 'potential_conflict') {

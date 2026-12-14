@@ -9,6 +9,7 @@ import {
 } from './brief.js';
 import { contentLanguageSchema } from './common.js';
 import { requirementSchema } from './requirements.js';
+import { scopeNegotiableRequirementIds } from './scope-negotiation-eligibility.js';
 
 export const MAX_REQUEST_LENGTH = 30_000;
 
@@ -122,9 +123,7 @@ export const analyzeResponseSchema = z
     });
 
     if (response.scopeOverlay !== undefined) {
-      const negotiableRequirementIds = new Set(
-        response.deliverables.flatMap(({ requirementIds }) => requirementIds),
-      );
+      const negotiableRequirementIds = scopeNegotiableRequirementIds(response);
       const assignedRequirementIds = new Set(
         response.scopeOverlay.priorities.map(
           ({ requirementId }) => requirementId,

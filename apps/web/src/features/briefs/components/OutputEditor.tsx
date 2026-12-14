@@ -478,7 +478,7 @@ export function OutputEditor({
       aria-labelledby="output-heading"
     >
       <div className="p-5 sm:p-6">
-        <div className="output-editor__toolbar sticky top-16 z-20 -mx-5 -mt-5 bg-surface px-5 pt-5 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
+        <div className="output-editor__toolbar sticky top-16 z-20 -mx-5 -mt-5 bg-surface px-5 pb-2 pt-5 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="min-w-0">
               <h2 id="output-heading" className="text-lg font-semibold">

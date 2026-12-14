@@ -176,6 +176,82 @@ const validProviderResponse = () => ({
   ],
 });
 
+const analysisWithNonNegotiableDeliverables = (): AnalyzeResponse => {
+  const analysis = analysisFixture();
+  analysis.brief.exclusions = {
+    status: 'confirmed',
+    value: 'A mobile app is excluded.',
+  };
+  analysis.requirements.push(
+    {
+      id: 'requirement-responsibility',
+      category: 'responsibilities',
+      label: 'Client content',
+      status: 'confirmed',
+      value: 'The client supplies approved product content.',
+      evidence: [
+        {
+          source: 'original_request',
+          excerpt: 'client supplies approved product content',
+          startIndex: 0,
+          endIndex: 40,
+        },
+      ],
+    },
+    {
+      id: 'requirement-constraint',
+      category: 'constraints',
+      label: 'Platform constraint',
+      status: 'confirmed',
+      value: 'Use the existing platform.',
+      evidence: [
+        {
+          source: 'original_request',
+          excerpt: 'Use the existing platform',
+          startIndex: 0,
+          endIndex: 25,
+        },
+      ],
+    },
+    {
+      id: 'requirement-exclusion',
+      category: 'functionality',
+      label: 'Mobile app exclusion',
+      status: 'confirmed',
+      value: 'A mobile app is excluded.',
+      evidence: [
+        {
+          source: 'original_request',
+          excerpt: 'mobile app is excluded',
+          startIndex: 0,
+          endIndex: 23,
+        },
+      ],
+    },
+  );
+  analysis.deliverables.push(
+    {
+      id: 'deliverable-responsibility',
+      name: 'Client content',
+      description: 'The client supplies approved product content.',
+      requirementIds: ['requirement-responsibility'],
+    },
+    {
+      id: 'deliverable-constraint',
+      name: 'Existing platform',
+      description: 'Use the existing platform.',
+      requirementIds: ['requirement-constraint'],
+    },
+    {
+      id: 'deliverable-exclusion',
+      name: 'Mobile app',
+      description: 'A mobile app is excluded.',
+      requirementIds: ['requirement-exclusion'],
+    },
+  );
+  return analysis;
+};
+
 beforeEach(() => {
   requestStructuredJsonCompletionMock.mockReset();
 });
@@ -231,6 +307,35 @@ describe('generateScopeNegotiation', () => {
     });
     expect(request.userMessages[0]).not.toContain('Build a store and');
     expect(request.responseSchema.name).toBe('briefready_scope_negotiation');
+  });
+
+  it('keeps constraints, responsibilities and exclusions out of scope priorities', async () => {
+    const analysis = analysisWithNonNegotiableDeliverables();
+    requestStructuredJsonCompletionMock.mockResolvedValue(
+      validProviderResponse(),
+    );
+
+    const result = await generateScopeNegotiation({ analysis });
+    const request = requestStructuredJsonCompletionMock.mock.calls[0]?.[0];
+    const context = JSON.parse(request.userMessages[0]) as {
+      prioritizableRequirements: Array<{ id: string }>;
+      supportingConfirmedRequirements: Array<{ id: string }>;
+      constraintDecisions: Array<{ id: string }>;
+    };
+
+    expect(
+      result.proposals[0]?.priorities.map(({ requirementId }) => requirementId),
+    ).toEqual(['requirement-store', 'requirement-catalogue']);
+    expect(context.prioritizableRequirements.map(({ id }) => id)).toEqual([
+      'requirement-store',
+      'requirement-catalogue',
+    ]);
+    expect(context.constraintDecisions.map(({ id }) => id)).toContain(
+      'requirement-constraint',
+    );
+    expect(
+      context.supportingConfirmedRequirements.map(({ id }) => id),
+    ).toContain('requirement-responsibility');
   });
 
   it.each([

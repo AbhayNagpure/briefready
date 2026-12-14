@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { AnalyzeResponse } from '../../contracts/http/analyze.js';
+import { scopeNegotiableRequirementIds } from '../../contracts/http/scope-negotiation-eligibility.js';
 import {
   potentialScopeConflictSchema,
   scopeNegotiationForAnalysisSchema,
@@ -45,11 +46,6 @@ const invalidResponse = (): StructuredCompletionError =>
     'The AI service returned an invalid scope negotiation response',
   );
 
-const negotiableRequirementIds = (analysis: AnalyzeResponse): Set<string> =>
-  new Set(
-    analysis.deliverables.flatMap(({ requirementIds }) => requirementIds),
-  );
-
 const separatelyGroupedCategories = new Set([
   'budget',
   'timeline',
@@ -58,7 +54,7 @@ const separatelyGroupedCategories = new Set([
 ]);
 
 const buildNegotiationContext = (analysis: AnalyzeResponse): string => {
-  const negotiableIds = negotiableRequirementIds(analysis);
+  const negotiableIds = scopeNegotiableRequirementIds(analysis);
   const summarize = ({
     id,
     category,
@@ -171,7 +167,7 @@ export const generateScopeNegotiation = async (
   const deterministicFindings = detectScopeNegotiationFindings(analysis);
   const context = buildNegotiationContext(analysis);
 
-  if (negotiableRequirementIds(analysis).size === 0) {
+  if (scopeNegotiableRequirementIds(analysis).size === 0) {
     throw new StructuredCompletionError(
       'INVALID_REQUEST',
       'Scope negotiation requires at least one confirmed deliverable',

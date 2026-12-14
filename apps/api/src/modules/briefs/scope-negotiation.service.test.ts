@@ -212,6 +212,93 @@ describe('scope negotiation rule engine', () => {
     });
   });
 
+  it('keeps constraints, responsibilities and exclusions outside the approved scope overlay', () => {
+    const analysis = baseAnalysis();
+    analysis.brief = {
+      ...analysis.brief,
+      exclusions: {
+        status: 'confirmed',
+        value: 'A mobile app is excluded.',
+      },
+      responsibilities: {
+        status: 'confirmed',
+        value: 'The client supplies approved copy.',
+      },
+      constraints: {
+        status: 'confirmed',
+        value: 'Use the existing platform.',
+      },
+    };
+    analysis.requirements.push(
+      {
+        id: 'requirement-responsibility',
+        category: 'responsibilities',
+        label: 'Client copy',
+        status: 'confirmed',
+        value: 'The client supplies approved copy.',
+        evidence: [originalEvidence('client supplies approved copy')],
+      },
+      {
+        id: 'requirement-constraint',
+        category: 'constraints',
+        label: 'Platform',
+        status: 'confirmed',
+        value: 'Use the existing platform.',
+        evidence: [originalEvidence('existing platform')],
+      },
+      {
+        id: 'requirement-exclusion',
+        category: 'functionality',
+        label: 'Mobile app exclusion',
+        status: 'confirmed',
+        value: 'A mobile app is excluded.',
+        evidence: [originalEvidence('mobile app is excluded')],
+      },
+    );
+    analysis.deliverables.push(
+      {
+        id: 'deliverable-responsibility',
+        name: 'Client copy',
+        description: 'The client supplies approved copy.',
+        requirementIds: ['requirement-responsibility'],
+      },
+      {
+        id: 'deliverable-constraint',
+        name: 'Existing platform',
+        description: 'Use the existing platform.',
+        requirementIds: ['requirement-constraint'],
+      },
+      {
+        id: 'deliverable-exclusion',
+        name: 'Mobile app',
+        description: 'A mobile app is excluded.',
+        requirementIds: ['requirement-exclusion'],
+      },
+    );
+    const originalRequirements = structuredClone(analysis.requirements);
+    const originalDeliverables = structuredClone(analysis.deliverables);
+    const negotiation = negotiationFor(analysis);
+
+    const result = approveScopeProposal({
+      analysis,
+      negotiation,
+      action: { type: 'approve', proposalId: 'proposal-1' },
+    });
+
+    expect(result.analysis.requirements).toEqual(originalRequirements);
+    expect(result.analysis.deliverables).toEqual(originalDeliverables);
+    expect(result.analysis.brief.responsibilities).toEqual(
+      analysis.brief.responsibilities,
+    );
+    expect(result.analysis.brief.constraints).toEqual(
+      analysis.brief.constraints,
+    );
+    expect(result.analysis.brief.exclusions).toEqual(analysis.brief.exclusions);
+    expect(result.analysis.scopeOverlay?.priorities).toEqual(
+      negotiation.proposals[0]?.priorities,
+    );
+  });
+
   it('applies user-customized priorities without changing canonical scope data', () => {
     const analysis = baseAnalysis();
     const negotiation = negotiationFor(analysis);
