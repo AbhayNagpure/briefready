@@ -397,6 +397,7 @@ const combineAdaptiveRequirements = (
   extracted: readonly AdaptiveExtractedRequirement[],
   currentAnswers: readonly ClientAnswerRecord[],
   previousQuestionByRequirementId: ReadonlyMap<string, string>,
+  activeRequirementId: string,
 ): AdaptiveCombination => {
   const result = [...previous];
   const usedIds = new Set(result.map(({ id }) => id));
@@ -501,6 +502,8 @@ const combineAdaptiveRequirements = (
       rejectOperation('current_answer_evidence_unavailable');
       return;
     }
+    const isActiveUnresolvedTarget =
+      target.id === activeRequirementId && target.status !== 'confirmed';
     const answerReferencesTarget = currentAnswerTexts.some(
       (answer) =>
         answer !== undefined && answerRelatesToRequirement(answer, target),
@@ -510,15 +513,15 @@ const combineAdaptiveRequirements = (
       instruction.operation === 'conflict' &&
       categoriesMatch &&
       candidate.status === 'unclear' &&
-      answerReferencesTarget &&
-      evidenceUsesSameSource(candidate, target);
+      ((isActiveUnresolvedTarget && target.status === 'unclear') ||
+        (answerReferencesTarget && evidenceUsesSameSource(candidate, target)));
     const canReplace =
       (instruction.operation === 'resolve' &&
         categoriesMatch &&
         target.status !== 'confirmed') ||
       (instruction.operation === 'correct' &&
         categoriesMatch &&
-        answerReferencesTarget) ||
+        (isActiveUnresolvedTarget || answerReferencesTarget)) ||
       isSupportedConflict;
     if (!canReplace) {
       const reason = !categoriesMatch
@@ -669,7 +672,11 @@ export const clarifyBrief = async (
       answerHistory,
       request.language,
       adaptiveExtracted === undefined
-        ? undefined
+        ? {
+            preferredClientAnswerIds: new Set(
+              newAnswerRecords.map(({ id }) => id),
+            ),
+          }
         : {
             evidenceReferences: adaptiveExtracted.map(
               ({ evidenceReferences }) => evidenceReferences,
@@ -735,6 +742,7 @@ export const clarifyBrief = async (
       adaptiveExtracted,
       newAnswerRecords,
       previousQuestionByRequirementId,
+      adaptiveContext.activeRequirementId,
     );
     recordAdaptiveDiagnostic('adaptive_requirement_merge', 'passed', {
       operationCount: adaptiveExtracted.length,

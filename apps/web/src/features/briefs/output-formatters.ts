@@ -150,7 +150,18 @@ const briefDocumentSections: readonly BriefDocumentSection[] = [
 
 const generatedValueHeadings = {
   confirmed: new Set(['Confirmed:', 'Confirm ho chuka hai:']),
-  unresolved: new Set(['Needs an answer:', 'Answer chahiye:']),
+  scopeBuckets: new Set([
+    'Essential:',
+    'Optional:',
+    'Deferred:',
+    'Zaroori:',
+    'Baad mein:',
+  ]),
+  unresolved: new Set([
+    'Needs an answer:',
+    'Answer chahiye:',
+    'Open decisions:',
+  ]),
   pending: ['Still open:', 'Abhi decide karna hai:'],
 } as const;
 
@@ -306,6 +317,13 @@ const parseBriefValue = (
     if (generatedValueHeadings.confirmed.has(trimmedLine)) {
       mode = 'confirmed';
       foundGeneratedStructure = true;
+      continue;
+    }
+
+    if (generatedValueHeadings.scopeBuckets.has(trimmedLine)) {
+      mode = 'confirmed';
+      foundGeneratedStructure = true;
+      confirmedLines.push(line);
       continue;
     }
 

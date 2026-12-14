@@ -7,8 +7,10 @@ import {
   applyScopeProposal,
   assessProjectReadiness,
   BriefsApiError,
+  clarifyBrief as requestClarification,
   negotiateScope,
   type AnalyzeResponse,
+  type ClarificationQuestion,
   type ClientAnswerRecord,
   type InterviewAction,
   type InterviewSnapshot,
@@ -17,7 +19,9 @@ import {
 } from '../../lib/briefs-api';
 import { uiCopy, type ContentLanguage } from '../../lib/language';
 import {
-  reconcileAcceptanceCriteria,
+  applyGeneratedReadinessAssessment,
+  blockingClarificationQuestions,
+  reconcileReadinessAfterAnalysisUpdateState,
   type EditableAcceptanceCriterion,
 } from './readiness-state';
 import type {
@@ -67,18 +71,31 @@ export function useBriefAnalysis(
   >(null);
   const [isNegotiatingScope, setIsNegotiatingScope] = useState(false);
   const [isApplyingScope, setIsApplyingScope] = useState(false);
+  const initialHasReadinessAssessment =
+    initialProject?.readinessAssessment != null;
   const [readinessAssessment, setReadinessAssessment] =
     useState<ReadinessAssessment | null>(
       initialProject?.readinessAssessment ?? null,
     );
   const [readinessCriteria, setReadinessCriteria] = useState<
     EditableAcceptanceCriterion[]
-  >(initialProject?.readinessCriteria ?? []);
+  >(
+    initialHasReadinessAssessment
+      ? (initialProject?.readinessCriteria ?? [])
+      : [],
+  );
   const [readinessError, setReadinessError] = useState<string | null>(null);
   const [isAssessingReadiness, setIsAssessingReadiness] = useState(false);
   const [isApprovingReadiness, setIsApprovingReadiness] = useState(false);
   const [editedReadinessCriterionIds, setEditedReadinessCriterionIds] =
-    useState(() => new Set(initialProject?.editedReadinessCriterionIds ?? []));
+    useState(
+      () =>
+        new Set(
+          initialHasReadinessAssessment
+            ? (initialProject?.editedReadinessCriterionIds ?? [])
+            : [],
+        ),
+    );
   const hasReadinessEdits = editedReadinessCriterionIds.size > 0;
   const activeRequest = useRef<AbortController | null>(null);
 
@@ -164,35 +181,19 @@ export function useBriefAnalysis(
 
   const reconcileReadinessAfterAnalysisUpdate = useCallback(
     (nextAnalysis: AnalyzeResponse) => {
-      const overlay = nextAnalysis.readinessOverlay;
-
-      setReadinessAssessment((currentAssessment) => {
-        if (
-          overlay === undefined ||
-          currentAssessment?.analysisFingerprint !== overlay.analysisFingerprint
-        ) {
-          return null;
-        }
-
-        return {
-          ...currentAssessment,
-          acceptanceCriteria: overlay.criteria,
-          acceptanceCriteriaApproved: true,
-        };
+      const nextState = reconcileReadinessAfterAnalysisUpdateState({
+        readinessOverlay: nextAnalysis.readinessOverlay,
+        currentAssessment: readinessAssessment,
+        currentCriteria: readinessCriteria,
+        editedIds: editedReadinessCriterionIds,
       });
 
-      if (overlay !== undefined) {
-        setReadinessCriteria((currentCriteria) =>
-          reconcileAcceptanceCriteria(
-            currentCriteria,
-            overlay.criteria,
-            editedReadinessCriterionIds,
-          ),
-        );
-      }
+      setReadinessAssessment(nextState.assessment);
+      setReadinessCriteria(nextState.criteria);
+      setEditedReadinessCriterionIds(nextState.editedIds);
       setReadinessError(null);
     },
-    [editedReadinessCriterionIds],
+    [editedReadinessCriterionIds, readinessAssessment, readinessCriteria],
   );
 
   const runInterviewAction = useCallback(
@@ -321,6 +322,141 @@ export function useBriefAnalysis(
   const acceptInterview = useCallback(
     () => runInterviewAction({ type: 'accept' }),
     [runInterviewAction],
+  );
+
+  const resolveBlockingQuestion = useCallback(
+    async (
+      question: ClarificationQuestion,
+      answer: string,
+    ): Promise<boolean> => {
+      if (analysis === null || isClarifying || activeRequest.current !== null) {
+        return false;
+      }
+
+      const controller = new AbortController();
+      activeRequest.current = controller;
+      setClarificationError(null);
+      setIsClarifying(true);
+
+      try {
+        const clarified = await requestClarification(
+          {
+            language: analysis.language,
+            originalRequest: analysis.originalRequest,
+            previousAnalysis: analysis,
+            previousAnswers: answerHistory,
+            answers: [
+              {
+                questionId: question.id,
+                question: question.question,
+                status: 'answered',
+                answer,
+              },
+            ],
+          },
+          controller.signal,
+        );
+        if (activeRequest.current !== controller) {
+          return false;
+        }
+
+        const hadReadinessAssessment = readinessAssessment !== null;
+        const validRequirementIds = new Set(
+          clarified.analysis.requirements.map(({ id }) => id),
+        );
+        const unresolvedRequirementIds = new Set(
+          clarified.analysis.requirements
+            .filter(({ status }) => status !== 'confirmed')
+            .map(({ id }) => id),
+        );
+
+        setAnalysis(clarified.analysis);
+        setAnswerHistory(clarified.answerHistory);
+        setInterviewSnapshot((currentSnapshot) =>
+          currentSnapshot === null
+            ? null
+            : {
+                ...currentSnapshot,
+                answerHistory: clarified.answerHistory,
+                askedDecisions: currentSnapshot.askedDecisions.filter(
+                  ({ requirementId }) => validRequirementIds.has(requirementId),
+                ),
+                skippedDecisions: currentSnapshot.skippedDecisions.filter(
+                  ({ requirementId }) =>
+                    unresolvedRequirementIds.has(requirementId),
+                ),
+              },
+        );
+        setScopeNegotiation(null);
+        setScopeDraft(null);
+        setScopeNegotiationError(null);
+        reconcileReadinessAfterAnalysisUpdate(clarified.analysis);
+
+        const remainingBlockers = blockingClarificationQuestions(
+          clarified.analysis,
+          null,
+        );
+        if (
+          hadReadinessAssessment &&
+          remainingBlockers.length === 0 &&
+          clarified.analysis.scopeOverlay !== undefined
+        ) {
+          try {
+            const updatedAssessment = await assessProjectReadiness(
+              clarified.analysis,
+              controller.signal,
+            );
+            if (activeRequest.current === controller) {
+              const nextReadiness = applyGeneratedReadinessAssessment({
+                nextAssessment: updatedAssessment,
+                currentAssessment: null,
+                currentCriteria: [],
+                editedIds: new Set(),
+              });
+              setReadinessAssessment(nextReadiness.assessment);
+              setReadinessCriteria(nextReadiness.criteria);
+              setEditedReadinessCriterionIds(nextReadiness.editedIds);
+              setReadinessError(null);
+            }
+          } catch (readinessCaughtError) {
+            if (isAbortError(readinessCaughtError)) {
+              return true;
+            }
+            setReadinessError(
+              readinessCaughtError instanceof BriefsApiError
+                ? uiCopy[language].errors.readiness[readinessCaughtError.kind]
+                : uiCopy[language].errors.unknownReadiness,
+            );
+          }
+        }
+
+        return true;
+      } catch (caughtError) {
+        if (isAbortError(caughtError)) {
+          return false;
+        }
+
+        setClarificationError(
+          caughtError instanceof BriefsApiError
+            ? uiCopy[language].errors.clarification[caughtError.kind]
+            : uiCopy[language].errors.unknownClarification,
+        );
+        return false;
+      } finally {
+        if (activeRequest.current === controller) {
+          activeRequest.current = null;
+          setIsClarifying(false);
+        }
+      }
+    },
+    [
+      analysis,
+      answerHistory,
+      isClarifying,
+      language,
+      readinessAssessment,
+      reconcileReadinessAfterAnalysisUpdate,
+    ],
   );
 
   const generateScopeOptions = useCallback(async (): Promise<boolean> => {
@@ -461,27 +597,16 @@ export function useBriefAnalysis(
         return false;
       }
 
-      const currentById = new Map(
-        readinessCriteria.map((criterion) => [criterion.id, criterion]),
-      );
-      const retainedEditedIds = new Set(
-        [...editedReadinessCriterionIds].filter((id) => {
-          const current = currentById.get(id);
-          const incoming = assessment.acceptanceCriteria.find(
-            (criterion) => criterion.id === id,
-          );
-          return current?.deliverableId === incoming?.deliverableId;
-        }),
-      );
-      const criteria = reconcileAcceptanceCriteria(
-        readinessCriteria,
-        assessment.acceptanceCriteria,
-        retainedEditedIds,
-      );
+      const nextState = applyGeneratedReadinessAssessment({
+        nextAssessment: assessment,
+        currentAssessment: readinessAssessment,
+        currentCriteria: readinessCriteria,
+        editedIds: editedReadinessCriterionIds,
+      });
 
-      setEditedReadinessCriterionIds(retainedEditedIds);
-      setReadinessAssessment(assessment);
-      setReadinessCriteria(criteria);
+      setEditedReadinessCriterionIds(nextState.editedIds);
+      setReadinessAssessment(nextState.assessment);
+      setReadinessCriteria(nextState.criteria);
       return true;
     } catch (caughtError) {
       if (isAbortError(caughtError)) {
@@ -500,7 +625,13 @@ export function useBriefAnalysis(
         setIsAssessingReadiness(false);
       }
     }
-  }, [analysis, editedReadinessCriterionIds, language, readinessCriteria]);
+  }, [
+    analysis,
+    editedReadinessCriterionIds,
+    language,
+    readinessAssessment,
+    readinessCriteria,
+  ]);
 
   const updateReadinessCriterion = useCallback(
     (criterionId: string, statement: string) => {
@@ -564,6 +695,8 @@ export function useBriefAnalysis(
         caughtError.kind === 'stale-readiness'
       ) {
         setReadinessAssessment(null);
+        setReadinessCriteria([]);
+        setEditedReadinessCriterionIds(new Set());
       }
       setReadinessError(
         caughtError instanceof BriefsApiError
@@ -630,6 +763,7 @@ export function useBriefAnalysis(
     readinessCriteria,
     readinessError,
     hasReadinessEdits,
+    resolveBlockingQuestion,
     resumeInterview,
     scopeNegotiation,
     scopeDraft,

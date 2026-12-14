@@ -958,4 +958,160 @@ describe('adaptive interview clarification integration', () => {
     });
     expect(request).toEqual(originalRequest);
   });
+
+  it('applies a longer multi-sentence first interview answer containing an exclusion or correction on the active decision instead of returning 422', async () => {
+    const longAnswer =
+      'Do not include user accounts right now. Customers will submit booking enquiries online and receive an automated email response directly from our team.';
+    const analysis: AnalyzeResponse = {
+      ...buildStructuredBrief({
+        originalRequest,
+        requirements: [
+          ...requirements.slice(0, 4),
+          {
+            id: 'requirement-booking-method',
+            category: 'functionality',
+            label: 'Required functionality',
+            status: 'unclear',
+            value: 'Online booking enquiries are undecided.',
+            evidence: [
+              {
+                source: 'original_request',
+                excerpt: 'Build a booking website.',
+                startIndex: 0,
+                endIndex: 'Build a booking website.'.length,
+              },
+            ],
+          },
+          ...requirements.slice(5),
+        ],
+        exclusionRequirementIds: [],
+      }),
+      clarificationQuestions: [bookingQuestion, detailsQuestion],
+    };
+    requestStructuredJsonCompletionMock.mockResolvedValue({
+      requirements: [
+        {
+          category: 'functionality',
+          kind: 'requirement',
+          basis: 'explicit_requirement',
+          statement:
+            'Customers will submit booking enquiries online and receive an automated email response.',
+          status: 'confirmed',
+          operation: 'correct',
+          targetRequirementId: 'requirement-booking-method',
+          evidenceReferences: [
+            {
+              source: 'client_answer',
+              clientAnswerId: 'client-answer-2',
+              quotation:
+                'Customers will submit booking enquiries online and receive an automated email response directly from our team.',
+            },
+          ],
+          suggestedClarificationQuestion: null,
+        },
+        {
+          category: 'scope',
+          kind: 'exclusion',
+          basis: 'explicit_exclusion',
+          statement: 'User accounts are excluded.',
+          status: 'confirmed',
+          operation: 'discover',
+          targetRequirementId: null,
+          evidenceReferences: [
+            {
+              source: 'client_answer',
+              clientAnswerId: 'client-answer-2',
+              quotation: 'Do not include user accounts right now.',
+            },
+          ],
+          suggestedClarificationQuestion: null,
+        },
+      ],
+    });
+
+    const started = await advanceInterview(startRequest(analysis));
+    const result = await advanceInterview(
+      answerRequest(analysis, started.snapshot, longAnswer),
+    );
+
+    expect(
+      result.analysis.requirements.find(
+        ({ id }) => id === 'requirement-booking-method',
+      ),
+    ).toMatchObject({
+      status: 'confirmed',
+      value:
+        'Customers will submit booking enquiries online and receive an automated email response.',
+    });
+    expect(result.snapshot.answerHistory).toContainEqual(
+      expect.objectContaining({ answer: longAnswer }),
+    );
+  });
+
+  it('applies a single-sentence budget answer containing an em-dash exclusion clause without returning 422', async () => {
+    const budgetAnswer =
+      'Keep costs closer to ₹30,000 for the initial release — do not include extra online payment integrations or custom animations unless approved separately.';
+    const analysis: AnalyzeResponse = {
+      ...buildStructuredBrief({
+        originalRequest,
+        requirements: [
+          ...requirements.slice(0, 4),
+          {
+            id: 'requirement-booking-method',
+            category: 'budget',
+            label: 'Project budget',
+            status: 'unclear',
+            value: 'Budget is ₹30,000, or maybe ₹45,000 if needed.',
+            evidence: [
+              {
+                source: 'original_request',
+                excerpt: 'Build a booking website.',
+                startIndex: 0,
+                endIndex: 'Build a booking website.'.length,
+              },
+            ],
+          },
+          ...requirements.slice(5),
+        ],
+        exclusionRequirementIds: [],
+      }),
+      clarificationQuestions: [bookingQuestion, detailsQuestion],
+    };
+    requestStructuredJsonCompletionMock.mockResolvedValue({
+      requirements: [
+        {
+          category: 'budget',
+          kind: 'requirement',
+          basis: 'explicit_requirement',
+          statement:
+            'The approved project budget is ₹30,000 for the initial release.',
+          status: 'confirmed',
+          operation: 'resolve',
+          targetRequirementId: 'requirement-booking-method',
+          evidenceReferences: [
+            {
+              source: 'client_answer',
+              clientAnswerId: 'client-answer-2',
+              quotation: 'Keep costs closer to ₹30,000 for the initial release',
+            },
+          ],
+          suggestedClarificationQuestion: null,
+        },
+      ],
+    });
+
+    const started = await advanceInterview(startRequest(analysis));
+    const result = await advanceInterview(
+      answerRequest(analysis, started.snapshot, budgetAnswer),
+    );
+
+    expect(
+      result.analysis.requirements.find(
+        ({ id }) => id === 'requirement-booking-method',
+      ),
+    ).toMatchObject({
+      status: 'confirmed',
+      value: 'The approved project budget is ₹30,000 for the initial release.',
+    });
+  });
 });

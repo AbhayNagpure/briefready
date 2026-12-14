@@ -55,6 +55,22 @@ const providerFailure = (
   ...(retryAfter === undefined ? {} : { retryAfter }),
 });
 
+const isStructuredGenerationFailure = (
+  error: InstanceType<typeof APIError>,
+): boolean => {
+  if (error.status !== 400) {
+    return false;
+  }
+
+  const body = objectValue(error.error);
+  const nestedError = objectValue(body?.error);
+  const code = body?.code ?? nestedError?.code;
+  return (
+    code === 'json_validate_failed' ||
+    error.message.includes('json_validate_failed')
+  );
+};
+
 const mapProviderError = (error: unknown): ProviderCompletionResult => {
   if (error instanceof AuthenticationError) {
     return providerFailure(
@@ -97,6 +113,13 @@ const mapProviderError = (error: unknown): ProviderCompletionResult => {
       'PROVIDER_UNAVAILABLE',
       'Groq is temporarily unavailable',
       error instanceof APIError ? retryAfterHeader(error.headers) : undefined,
+    );
+  }
+
+  if (error instanceof APIError && isStructuredGenerationFailure(error)) {
+    return providerFailure(
+      'MALFORMED_RESPONSE',
+      'Groq failed structured JSON validation',
     );
   }
 

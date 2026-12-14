@@ -205,4 +205,68 @@ describe('POST /api/briefs/clarify', () => {
     });
     expect(JSON.stringify(body)).not.toContain('Sensitive detail');
   });
+
+  it('recovers cleanly on POST /api/briefs/clarify when the second extraction attempt passes validation', async () => {
+    const firstInvalid = {
+      requirements: [
+        {
+          category: 'functionality',
+          kind: 'requirement',
+          basis: 'explicit_requirement',
+          statement: 'Visitors can submit a contact form.',
+          status: 'confirmed',
+          sourceQuotations: [],
+          suggestedClarificationQuestion: null,
+        },
+      ],
+    };
+    const secondValid = {
+      requirements: [
+        {
+          ...firstInvalid.requirements[0],
+          sourceQuotations: ['Visitors can submit a contact form.'],
+        },
+      ],
+    };
+    requestStructuredJsonCompletionMock
+      .mockResolvedValueOnce(firstInvalid)
+      .mockResolvedValueOnce(secondValid);
+
+    const response = await fetch(`${baseUrl}/api/briefs/clarify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    const body = clarifyResponseSchema.parse(await response.json());
+
+    expect(response.status).toBe(200);
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
+    expect(body.analysis.requirements).toContainEqual(
+      expect.objectContaining({
+        category: 'functionality',
+        status: 'confirmed',
+      }),
+    );
+  });
+
+  it('returns HTTP 502 after bounded clarification recovery fails twice', async () => {
+    requestStructuredJsonCompletionMock.mockResolvedValue({ requirements: [] });
+
+    const response = await fetch(`${baseUrl}/api/briefs/clarify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    const body: unknown = await response.json();
+
+    expect(response.status).toBe(502);
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
+    expect(body).toEqual({
+      error: {
+        code: 'UPSTREAM_UNAVAILABLE',
+        message:
+          'The AI service returned an unusable response. Please try again.',
+      },
+    });
+  });
 });

@@ -12,12 +12,13 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AutoResizeTextarea } from '../../../components/ui/AutoResizeTextarea';
 import { Button } from '../../../components/ui/Button';
 import type {
   AnalyzeResponse,
+  ClarificationQuestion,
   InterviewSnapshot,
   ReadinessAssessment,
   ScopeNegotiation,
@@ -28,6 +29,7 @@ import {
   type ContentLanguage,
 } from '../../../lib/language';
 import {
+  briefFieldDefinitions,
   briefFieldGroupsFor,
   editableBriefFieldStatus,
   formatBriefForCopy,
@@ -40,7 +42,10 @@ import type {
   ProjectDraftSaveStatus,
   ScopeNegotiationDraft,
 } from '../draft-storage';
-import type { EditableAcceptanceCriterion } from '../readiness-state';
+import {
+  blockingClarificationQuestions,
+  type EditableAcceptanceCriterion,
+} from '../readiness-state';
 import type { useEditableAnalysis } from '../useEditableAnalysis';
 import {
   workspaceProgressStages,
@@ -55,6 +60,11 @@ import { ReadinessPanel } from './ReadinessPanel';
 import { nextWorkspaceTabIndex } from './workspace-tabs';
 
 type OutputSection = 'brief' | 'scope' | 'readiness';
+const outputSectionOrder: readonly OutputSection[] = [
+  'brief',
+  'scope',
+  'readiness',
+];
 type CopyStatus = 'copied' | 'error' | 'idle';
 
 const copyText = async (text: string): Promise<void> => {
@@ -68,6 +78,7 @@ const copyText = async (text: string): Promise<void> => {
     fallbackInput.style.position = 'fixed';
     fallbackInput.style.opacity = '0';
     document.body.append(fallbackInput);
+    fallbackInput.focus({ preventScroll: true });
     fallbackInput.select();
 
     try {
@@ -102,6 +113,10 @@ type OutputEditorProps = {
   onInterviewAccept: () => Promise<boolean>;
   onInterviewAnswer: (answer: string) => Promise<boolean>;
   onInterviewFinish: () => Promise<boolean>;
+  onResolveBlockingQuestion: (
+    question: ClarificationQuestion,
+    answer: string,
+  ) => Promise<boolean>;
   onInterviewResume: () => Promise<boolean>;
   onInterviewSkip: () => Promise<boolean>;
   onInterviewStart: () => Promise<boolean>;
@@ -290,6 +305,7 @@ export function OutputEditor({
   onInterviewAccept,
   onInterviewAnswer,
   onInterviewFinish,
+  onResolveBlockingQuestion,
   onInterviewResume,
   onInterviewSkip,
   onInterviewStart,
@@ -359,11 +375,64 @@ export function OutputEditor({
   const [collapsedBriefGroups, setCollapsedBriefGroups] = useState<
     ReadonlySet<number>
   >(() => new Set());
+  const tabListRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const ensureActiveTabVisible = useCallback(() => {
+    if (isClarificationOpen) {
+      return;
+    }
+
+    const tablist = tabListRef.current;
+    const activeIndex = outputSectionOrder.indexOf(activeSection);
+    const activeTab =
+      activeIndex === -1 ? null : (tabRefs.current[activeIndex] ?? null);
+    if (tablist === null || activeTab === null) {
+      return;
+    }
+
+    const listRect = tablist.getBoundingClientRect();
+    const tabRect = activeTab.getBoundingClientRect();
+
+    if (listRect.width > 0 && tabRect.width > 0) {
+      if (tabRect.right > listRect.right) {
+        tablist.scrollLeft += Math.ceil(tabRect.right - listRect.right);
+      } else if (tabRect.left < listRect.left) {
+        tablist.scrollLeft -= Math.ceil(listRect.left - tabRect.left);
+      }
+      return;
+    }
+
+    if (typeof activeTab.scrollIntoView === 'function') {
+      activeTab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeSection, isClarificationOpen]);
+
+  useEffect(() => {
+    ensureActiveTabVisible();
+  }, [ensureActiveTabVisible, language]);
+
+  useEffect(() => {
+    window.addEventListener('resize', ensureActiveTabVisible, {
+      passive: true,
+    });
+    return () => {
+      window.removeEventListener('resize', ensureActiveTabVisible);
+    };
+  }, [ensureActiveTabVisible]);
   const currentQuestions = analysis.clarificationQuestions;
+  const blockingQuestions = blockingClarificationQuestions(
+    analysis,
+    readinessAssessment,
+  );
   const canOpenInterview =
     interviewSnapshot?.phase === 'reviewing' ||
     (interviewSnapshot?.phase !== 'complete' && currentQuestions.length > 0);
+  const canOpenClarification =
+    canOpenInterview ||
+    (interviewSnapshot?.phase === 'complete' && blockingQuestions.length > 0);
+  const hasManualBriefEdits = briefFieldDefinitions.some(([key]) =>
+    editor.isBriefFieldEdited(key),
+  );
   const progressStages = workspaceProgressStages({
     analysis,
     interviewSnapshot,
@@ -424,15 +493,20 @@ export function OutputEditor({
     setEditingBriefField(null);
     setIsClarificationClosing(false);
     setIsClarificationOpen(true);
-    void onInterviewStart();
+    if (interviewSnapshot?.phase !== 'complete') {
+      void onInterviewStart();
+    }
   };
 
-  const closeClarification = () => {
+  const closeClarification = (nextSection?: 'scope' | 'readiness') => {
+    if (nextSection !== undefined) {
+      selectSection(nextSection);
+    }
     setIsClarificationClosing(true);
   };
 
   const selectStage = (stageId: WorkspaceProgressStageId) => {
-    const target = workspaceStageAction(stageId, canOpenInterview);
+    const target = workspaceStageAction(stageId, canOpenClarification);
 
     if (target.type === 'clarification') {
       if (!isBusy) {
@@ -520,7 +594,7 @@ export function OutputEditor({
       aria-labelledby="output-heading"
     >
       <div className="p-5 sm:p-6">
-        <div className="output-editor__toolbar sticky top-16 z-20 -mx-5 -mt-5 bg-surface px-5 pb-2 pt-5 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
+        <div className="output-editor__toolbar pb-2">
           <div className="flex items-start justify-between gap-3 sm:items-center">
             <div className="min-w-0">
               <h2 id="output-heading" className="text-lg font-semibold">
@@ -559,7 +633,7 @@ export function OutputEditor({
 
           {!isClarificationOpen ? (
             <WorkspaceProgressIndicator
-              canOpenInterview={canOpenInterview}
+              canOpenInterview={canOpenClarification}
               isBusy={isBusy}
               language={language}
               onSelectStage={selectStage}
@@ -569,7 +643,8 @@ export function OutputEditor({
 
           {!isClarificationOpen ? (
             <div
-              className="mt-3 flex gap-2 overflow-x-auto border-b border-border sm:gap-3"
+              ref={tabListRef}
+              className="mt-3 flex gap-2 overflow-x-auto scroll-px-3 border-b border-border sm:gap-3"
               role="tablist"
               aria-label={copy.output.sectionsLabel}
             >
@@ -585,7 +660,7 @@ export function OutputEditor({
                   tabIndex={activeSection === id ? 0 : -1}
                   aria-selected={activeSection === id}
                   aria-controls={`${id}-panel`}
-                  className={`flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-3.5 ${
+                  className={`flex h-10 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-3.5 ${
                     activeSection === id
                       ? 'border-accent text-foreground'
                       : 'border-transparent text-text-secondary hover:border-border-strong hover:text-foreground'
@@ -617,7 +692,7 @@ export function OutputEditor({
                 >
                   <Icon
                     aria-hidden="true"
-                    className="size-4"
+                    className="size-4 shrink-0"
                     strokeWidth={1.5}
                   />
                   {label}
@@ -657,12 +732,15 @@ export function OutputEditor({
             }}
           >
             <ClarificationFlow
+              blockingQuestions={blockingQuestions}
               error={clarificationError}
+              hasScopeAgreement={analysis.scopeOverlay !== undefined}
               isSubmitting={isClarifying}
               onAccept={onInterviewAccept}
               onAnswer={onInterviewAnswer}
               onClose={closeClarification}
               onFinish={onInterviewFinish}
+              onResolveBlocker={onResolveBlockingQuestion}
               onResume={onInterviewResume}
               onSkip={onInterviewSkip}
               onStart={onInterviewStart}
@@ -690,6 +768,23 @@ export function OutputEditor({
 
           {activeSection === 'brief' ? (
             <div id="brief-panel" role="tabpanel" aria-labelledby="brief-tab">
+              {hasManualBriefEdits || editingBriefField !== null ? (
+                <div
+                  role="status"
+                  className="mt-4 flex flex-wrap items-center justify-between gap-2 border-l-2 border-accent px-3 text-sm leading-6 text-text-secondary"
+                >
+                  <p>{copy.output.manualEditNotice(canOpenClarification)}</p>
+                  {canOpenClarification ? (
+                    <Button
+                      variant="secondary"
+                      disabled={isBusy}
+                      onClick={openClarification}
+                    >
+                      {copy.output.answerQuestions()}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
               {briefFieldGroups.map((group, groupIndex) => {
                 const isOpen = !collapsedBriefGroups.has(groupIndex);
                 const confirmedCount = group.fields.filter(([key]) => {

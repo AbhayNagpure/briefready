@@ -170,6 +170,59 @@ describe('structured completion router', () => {
     });
   });
 
+  it('falls back to another configured provider on malformed or empty provider responses without cooling down', async () => {
+    const groq = provider(
+      'groq',
+      {
+        ok: false,
+        code: 'MALFORMED_RESPONSE',
+        message: 'Truncated JSON',
+      },
+      success('groq-recovered'),
+    );
+    const gemini = provider('gemini', {
+      ok: false,
+      code: 'EMPTY_RESPONSE',
+      message: 'Empty completion',
+    });
+    const openrouter = provider('openrouter', success('openrouter'));
+    const complete = createStructuredCompletionRequester(
+      [groq, gemini, openrouter],
+      { log: vi.fn() },
+    );
+
+    await expect(complete(request)).resolves.toEqual({ result: 'openrouter' });
+    await expect(complete(request)).resolves.toEqual({
+      result: 'groq-recovered',
+    });
+    expect(groq.complete).toHaveBeenCalledTimes(2);
+    expect(gemini.complete).toHaveBeenCalledOnce();
+    expect(openrouter.complete).toHaveBeenCalledOnce();
+  });
+
+  it('aggregates provider malformed failures into a bounded MALFORMED_RESPONSE error', async () => {
+    const groq = provider('groq', {
+      ok: false,
+      code: 'MALFORMED_RESPONSE',
+      message: 'Bad JSON',
+    });
+    const gemini = provider('gemini', {
+      ok: false,
+      code: 'EMPTY_RESPONSE',
+      message: 'Empty response',
+    });
+    const complete = createStructuredCompletionRequester([groq, gemini], {
+      log: vi.fn(),
+    });
+
+    await expect(complete(request)).rejects.toMatchObject({
+      code: 'MALFORMED_RESPONSE',
+      message: 'All configured AI providers returned an unusable response',
+    });
+    expect(groq.complete).toHaveBeenCalledOnce();
+    expect(gemini.complete).toHaveBeenCalledOnce();
+  });
+
   it('does not fall back after a provider returns application-invalid data', async () => {
     const groq = provider('groq', {
       ok: true,

@@ -423,4 +423,77 @@ describe('validateRequirementEvidence', () => {
       ),
     ).toEqual(quotations);
   });
+
+  it('matches preferred or newer client answer evidence before original request substrings', () => {
+    const result = validateRequirementEvidence(
+      'Build a salon site. Contact form might be needed later.',
+      [
+        confirmedRequirement({
+          statement: 'Include a contact form.',
+          sourceQuotations: ['Contact form'],
+        }),
+      ],
+      [
+        {
+          id: 'client-answer-1',
+          answer: 'Maybe add a Contact form if time permits.',
+        },
+        {
+          id: 'client-answer-2',
+          answer: 'Contact form',
+        },
+      ],
+      'english',
+      { preferredClientAnswerIds: new Set(['client-answer-2']) },
+    );
+
+    expect(result.requirements[0]).toMatchObject({
+      status: 'confirmed',
+      value: 'Include a contact form.',
+      evidence: [
+        {
+          source: 'client_answer',
+          clientAnswerId: 'client-answer-2',
+          excerpt: 'Contact form',
+        },
+      ],
+    });
+  });
+
+  it('confirms a paraphrased positive budget requirement when the positive clause is quoted before an exclusion in the same sentence', () => {
+    const budgetAnswer =
+      'Keep costs closer to ₹30,000 for the initial release — do not include extra online payment integrations or custom animations unless approved separately.';
+    const positiveQuotation =
+      'Keep costs closer to ₹30,000 for the initial release';
+    const result = validateRequirementEvidence(
+      'Build a website for Sunrise Bakery.',
+      [
+        confirmedRequirement({
+          category: 'budget',
+          statement:
+            'The approved project budget is ₹30,000 for the initial release.',
+          sourceQuotations: [positiveQuotation],
+        }),
+      ],
+      [{ id: 'client-answer-1', answer: budgetAnswer }],
+      'english',
+      {
+        evidenceReferences: [
+          [
+            {
+              source: 'client_answer',
+              clientAnswerId: 'client-answer-1',
+              quotation: positiveQuotation,
+            },
+          ],
+        ],
+      },
+    );
+
+    expect(result.requirements[0]).toMatchObject({
+      status: 'confirmed',
+      category: 'budget',
+      value: 'The approved project budget is ₹30,000 for the initial release.',
+    });
+  });
 });

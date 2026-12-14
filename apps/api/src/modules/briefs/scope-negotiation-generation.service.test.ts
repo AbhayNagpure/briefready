@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const requestStructuredJsonCompletionMock = vi.hoisted(() => vi.fn());
+const recordScopeNegotiationDiagnosticMock = vi.hoisted(() => vi.fn());
+
+vi.mock('./scope-negotiation.diagnostics.js', () => ({
+  recordScopeNegotiationDiagnostic: recordScopeNegotiationDiagnosticMock,
+}));
 
 vi.mock(
   '../../integrations/structured-completion.js',
@@ -254,6 +259,7 @@ const analysisWithNonNegotiableDeliverables = (): AnalyzeResponse => {
 
 beforeEach(() => {
   requestStructuredJsonCompletionMock.mockReset();
+  recordScopeNegotiationDiagnosticMock.mockReset();
 });
 
 describe('generateScopeNegotiation', () => {
@@ -306,6 +312,12 @@ describe('generateScopeNegotiation', () => {
       ]),
     });
     expect(request.userMessages[0]).not.toContain('Build a store and');
+    expect(request.systemInstructions).toContain(
+      'requirement-store, requirement-catalogue',
+    );
+    expect(request.systemInstructions).toContain(
+      'do NOT introduce any extra, invented, or non-prioritizable IDs',
+    );
     expect(request.responseSchema.name).toBe('briefready_scope_negotiation');
   });
 
@@ -377,8 +389,80 @@ describe('generateScopeNegotiation', () => {
       code: 'MALFORMED_RESPONSE',
       message: 'The AI service returned an invalid scope negotiation response',
     });
-    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledOnce();
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
     expect(analysis).toEqual(unchangedAnalysis);
+  });
+
+  it('recovers with one bounded retry and sanitized feedback after a recoverable semantic contract violation', async () => {
+    const analysis = analysisFixture();
+    const firstInvalid = validProviderResponse();
+    firstInvalid.proposals[0]!.priorities.push({
+      requirementId: 'requirement-budget',
+      priority: 'essential',
+    });
+    const secondValid = validProviderResponse();
+    requestStructuredJsonCompletionMock
+      .mockResolvedValueOnce(firstInvalid)
+      .mockResolvedValueOnce(secondValid);
+
+    const result = await generateScopeNegotiation({ analysis });
+
+    expect(result.proposals).toEqual(secondValid.proposals);
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
+    const secondCallUserMessages =
+      requestStructuredJsonCompletionMock.mock.calls[1]?.[0].userMessages;
+    expect(secondCallUserMessages).toHaveLength(2);
+    expect(secondCallUserMessages?.[1]).toContain('priority assignment');
+    expect(secondCallUserMessages?.[1]).toContain(
+      'Allowed prioritizable requirement IDs are ONLY: requirement-store, requirement-catalogue',
+    );
+    expect(secondCallUserMessages?.[1]).toContain(
+      'must NOT include any extra, invented, or non-prioritizable IDs',
+    );
+    expect(secondCallUserMessages?.[1]).not.toContain('₹50,000');
+    expect(recordScopeNegotiationDiagnosticMock).toHaveBeenCalledWith(
+      'scope_negotiation_validation',
+      'failed',
+      expect.objectContaining({
+        attempt: 1,
+        retrying: true,
+        reason: 'scope_negotiation_contract_invalid',
+      }),
+    );
+    expect(recordScopeNegotiationDiagnosticMock).toHaveBeenCalledWith(
+      'scope_negotiation_validation',
+      'passed',
+      expect.objectContaining({
+        attempt: 2,
+        recovered: true,
+      }),
+    );
+  });
+
+  it('recovers once after an invented numeric claim or unconfirmed conflict reference while still validating the second response', async () => {
+    const analysis = analysisFixture();
+    const invalidNumeric = validProviderResponse();
+    invalidNumeric.proposals[0]!.summary = 'Launch in 2 weeks for ₹50,000.';
+    const stillInvalidConflict = validProviderResponse();
+    stillInvalidConflict.potentialConflicts[0]!.requirementIds = [
+      'requirement-deadline',
+    ];
+    requestStructuredJsonCompletionMock
+      .mockResolvedValueOnce(invalidNumeric)
+      .mockResolvedValueOnce(stillInvalidConflict);
+
+    await expect(generateScopeNegotiation({ analysis })).rejects.toMatchObject({
+      code: 'MALFORMED_RESPONSE',
+    });
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
+    expect(recordScopeNegotiationDiagnosticMock).toHaveBeenCalledWith(
+      'conflict_reference_validation',
+      'failed',
+      expect.objectContaining({
+        attempt: 2,
+        retrying: false,
+      }),
+    );
   });
 
   it('preserves provider failures and does not retry at the service layer', async () => {
@@ -394,6 +478,49 @@ describe('generateScopeNegotiation', () => {
     expect(requestStructuredJsonCompletionMock).toHaveBeenCalledOnce();
   });
 
+  it('accepts equivalent currency formats and harmless structural numbering without failing validation', async () => {
+    const analysis = analysisFixture();
+    analysis.brief.timeline = {
+      status: 'confirmed',
+      value: 'Deliver in six weeks.',
+    };
+    const response = validProviderResponse();
+    response.proposals[0]!.title = 'Option 1: Phase 1 store launch';
+    response.proposals[0]!.summary =
+      '1. Prioritize the store within INR 50,000 over a 6-week schedule.';
+    requestStructuredJsonCompletionMock.mockResolvedValue(response);
+
+    const result = await generateScopeNegotiation({ analysis });
+
+    expect(result.proposals[0]?.title).toBe('Option 1: Phase 1 store launch');
+  });
+
+  it('rejects different currencies or units in scope proposals without exposing raw content in diagnostics', async () => {
+    const analysis = analysisFixture();
+    analysis.brief.timeline = {
+      status: 'confirmed',
+      value: 'Deliver in 6 weeks.',
+    };
+    const response = validProviderResponse();
+    response.proposals[0]!.summary = 'Build the store for $50,000 in 6 days.';
+    requestStructuredJsonCompletionMock.mockResolvedValue(response);
+
+    await expect(generateScopeNegotiation({ analysis })).rejects.toMatchObject({
+      code: 'MALFORMED_RESPONSE',
+    });
+    expect(recordScopeNegotiationDiagnosticMock).toHaveBeenCalledWith(
+      'numeric_claim_validation',
+      'failed',
+      expect.objectContaining({
+        reason: 'unsupported_numeric_claim',
+        unsupportedClaimCount: 2,
+      }),
+    );
+    expect(
+      JSON.stringify(recordScopeNegotiationDiagnosticMock.mock.calls),
+    ).not.toContain('$50,000');
+  });
+
   it('rejects an analysis with no negotiable work before inference', async () => {
     const analysis = analysisFixture();
     analysis.deliverables = [];
@@ -402,5 +529,76 @@ describe('generateScopeNegotiation', () => {
       code: 'INVALID_REQUEST',
     });
     expect(requestStructuredJsonCompletionMock).not.toHaveBeenCalled();
+  });
+
+  it('instructs conditional feasibility and recovers after unconditional deadline certainty or unsupported budget pressure', async () => {
+    const analysis = analysisFixture();
+    analysis.brief.budget = missingField;
+    analysis.requirements = analysis.requirements.filter(
+      ({ id }) => id !== 'requirement-budget',
+    );
+    analysis.brief.timeline = {
+      status: 'confirmed',
+      value: 'Deliver in 4 weeks.',
+    };
+
+    const unsupportedResponse = validProviderResponse();
+    unsupportedResponse.potentialConflicts = [];
+    unsupportedResponse.proposals[0]!.summary =
+      'Reduces budget pressure and meets the 4-week deadline.';
+    const conditionalResponse = validProviderResponse();
+    conditionalResponse.potentialConflicts = [];
+    conditionalResponse.proposals[0]!.summary =
+      'Prioritizes the core store first so targeting the 4-week goal depends on effort sizing and confirming the unconfirmed budget.';
+    conditionalResponse.proposals[0]!.tradeoffs[0] = {
+      benefit:
+        'May help hit the 4-week target if effort stays small and content arrives early.',
+      compromise:
+        'Total cost remains unconfirmed until budget assumptions and catalogue scope are settled.',
+    };
+
+    requestStructuredJsonCompletionMock
+      .mockResolvedValueOnce(unsupportedResponse)
+      .mockResolvedValueOnce(conditionalResponse);
+
+    const result = await generateScopeNegotiation({ analysis });
+
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
+    expect(
+      requestStructuredJsonCompletionMock.mock.calls[0]?.[0].systemInstructions,
+    ).toContain('Distinguish confirmed facts, assumptions/dependencies');
+    expect(
+      requestStructuredJsonCompletionMock.mock.calls[1]?.[0].userMessages[1],
+    ).toContain('unconditional_budget_or_deadline_certainty');
+    expect(
+      requestStructuredJsonCompletionMock.mock.calls[1]?.[0].userMessages[1],
+    ).toContain('unsupported_budget_pressure');
+    expect(recordScopeNegotiationDiagnosticMock).toHaveBeenCalledWith(
+      'numeric_claim_validation',
+      'failed',
+      expect.objectContaining({
+        reason: 'unsupported_feasibility_claim',
+        attempt: 1,
+        retrying: true,
+      }),
+    );
+    expect(result.proposals[0]?.summary).toContain('depends on effort sizing');
+  });
+
+  it('rejects repeated unsupported deadline guarantees after two attempts without fabricating success', async () => {
+    const analysis = analysisFixture();
+    analysis.brief.timeline = {
+      status: 'confirmed',
+      value: 'Deliver in 4 weeks.',
+    };
+    const guaranteedResponse = validProviderResponse();
+    guaranteedResponse.proposals[0]!.tradeoffs[0]!.benefit =
+      'Guarantees on-time launch within the ₹50,000 budget.';
+    requestStructuredJsonCompletionMock.mockResolvedValue(guaranteedResponse);
+
+    await expect(generateScopeNegotiation({ analysis })).rejects.toMatchObject({
+      code: 'MALFORMED_RESPONSE',
+    });
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
   });
 });

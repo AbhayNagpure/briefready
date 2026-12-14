@@ -3,6 +3,7 @@ import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 import type { ApiErrorResponse } from '../contracts/http/errors.js';
 import { StructuredCompletionError } from '../integrations/structured-completion.js';
 import { InterviewTransitionError } from '../modules/briefs/interview.service.js';
+import { AdaptiveContextValidationError } from '../modules/briefs/requirement-extraction.service.js';
 import { StaleScopeProposalError } from '../modules/briefs/scope-negotiation.service.js';
 import { StaleReadinessAssessmentError } from '../modules/briefs/readiness.service.js';
 
@@ -118,6 +119,20 @@ export const apiErrorHandler: ErrorRequestHandler = (
         code: 'VALIDATION_ERROR',
         message: error.message,
         details: error.details,
+      },
+    });
+    return;
+  }
+
+  if (error instanceof AdaptiveContextValidationError) {
+    sendError(response, 400, {
+      error: {
+        code: error.code,
+        message: error.message,
+        details: error.details.map(({ path, message }) => ({
+          path: [...path],
+          message,
+        })),
       },
     });
     return;

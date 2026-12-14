@@ -35,6 +35,31 @@ export const createApp = (configuration: ServerEnvironment = env) => {
     configuration.rateLimitWindowMs,
     configuration.clarifyRateLimitMax,
   );
+  const interviewRateLimiter = createEndpointRateLimiter(
+    'interview',
+    configuration.rateLimitWindowMs,
+    configuration.interviewRateLimitMax,
+  );
+  const negotiationRateLimiter = createEndpointRateLimiter(
+    'negotiation',
+    configuration.rateLimitWindowMs,
+    configuration.negotiateRateLimitMax,
+  );
+  const scopeApprovalRateLimiter = createEndpointRateLimiter(
+    'negotiation',
+    configuration.rateLimitWindowMs,
+    configuration.negotiateRateLimitMax,
+  );
+  const readinessRateLimiter = createEndpointRateLimiter(
+    'readiness',
+    configuration.rateLimitWindowMs,
+    configuration.readinessRateLimitMax,
+  );
+  const readinessApprovalRateLimiter = createEndpointRateLimiter(
+    'readiness',
+    configuration.rateLimitWindowMs,
+    configuration.readinessRateLimitMax,
+  );
 
   app.disable('x-powered-by');
   app.set(
@@ -57,25 +82,25 @@ export const createApp = (configuration: ServerEnvironment = env) => {
   );
   app.post(
     '/api/briefs/negotiate',
-    analysisRateLimiter,
+    negotiationRateLimiter,
     parseJsonBody,
     negotiateScopeHandler,
   );
   app.post(
     '/api/briefs/negotiate/apply',
-    clarificationRateLimiter,
+    scopeApprovalRateLimiter,
     parseJsonBody,
     approveScopeHandler,
   );
   app.post(
     '/api/briefs/readiness',
-    analysisRateLimiter,
+    readinessRateLimiter,
     parseJsonBody,
     assessReadinessHandler,
   );
   app.post(
     '/api/briefs/readiness/approve',
-    clarificationRateLimiter,
+    readinessApprovalRateLimiter,
     parseJsonBody,
     approveReadinessHandler,
   );
@@ -87,7 +112,7 @@ export const createApp = (configuration: ServerEnvironment = env) => {
   );
   app.post(
     '/api/briefs/interview/next',
-    clarificationRateLimiter,
+    interviewRateLimiter,
     parseJsonBody,
     advanceInterviewHandler,
   );

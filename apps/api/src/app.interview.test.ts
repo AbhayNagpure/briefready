@@ -377,4 +377,52 @@ describe('POST /api/briefs/interview/next', () => {
     });
     expect(requestStructuredJsonCompletionMock).toHaveBeenCalledOnce();
   });
+
+  it('returns a 400 validation error instead of 500 when adaptive interview context exceeds the supported size', async () => {
+    const started = await startInterview();
+    const { question, requirementId } = activeQuestionFor(started);
+    const oversizedAnswerHistory = Array.from({ length: 13 }, (_, index) => ({
+      id: `client-answer-${index + 1}`,
+      questionId: `question-history-${index + 1}`,
+      question: `Earlier question ${index + 1}`,
+      status: 'answered' as const,
+      answer: `Detailed answer ${index + 1}: ${'x'.repeat(3_850)}`,
+    }));
+
+    const response = await postInterview(baseUrl, {
+      previousAnalysis: started.analysis,
+      snapshot: {
+        ...started.snapshot,
+        answerHistory: oversizedAnswerHistory,
+      },
+      expectedRevision: started.snapshot.revision,
+      action: {
+        type: 'answer',
+        requirementId,
+        response: {
+          questionId: question.id,
+          question: question.question,
+          status: 'answered',
+          answer: 'Use email for booking requests.',
+        },
+      },
+    });
+    const body = apiErrorResponseSchema.parse(await response.json());
+
+    expect(response.status).toBe(400);
+    expect(body).toEqual({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Adaptive interview context exceeds the supported size',
+        details: [
+          {
+            path: ['snapshot', 'answerHistory'],
+            message:
+              'Combined brief details and interview answer history exceed the 48,000-character adaptive interview context limit.',
+          },
+        ],
+      },
+    });
+    expect(requestStructuredJsonCompletionMock).not.toHaveBeenCalled();
+  });
 });

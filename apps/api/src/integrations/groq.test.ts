@@ -188,6 +188,19 @@ describe('createGroqProvider', () => {
       },
     },
     {
+      name: 'structured JSON validation failure',
+      error: new APIError(
+        400,
+        { error: { code: 'json_validate_failed', failed_generation: '{}' } },
+        'sensitive provider detail',
+        new Headers(),
+      ),
+      expected: {
+        code: 'MALFORMED_RESPONSE',
+        message: 'Groq failed structured JSON validation',
+      },
+    },
+    {
       name: 'non-transient provider rejection',
       error: new APIError(400, {}, 'sensitive provider detail', new Headers()),
       expected: {

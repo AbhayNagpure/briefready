@@ -170,6 +170,13 @@ export const parseRetryAfterSeconds = (
 const fallbackAllowed = (code: ProviderFailure['code']): boolean =>
   code === 'RATE_LIMIT_ERROR' ||
   code === 'TIMEOUT_ERROR' ||
+  code === 'PROVIDER_UNAVAILABLE' ||
+  code === 'EMPTY_RESPONSE' ||
+  code === 'MALFORMED_RESPONSE';
+
+const cooldownAllowed = (code: ProviderFailure['code']): boolean =>
+  code === 'RATE_LIMIT_ERROR' ||
+  code === 'TIMEOUT_ERROR' ||
   code === 'PROVIDER_UNAVAILABLE';
 
 const defaultCooldownSeconds = (code: ProviderFailure['code']): number =>
@@ -226,18 +233,27 @@ const aggregateFailure = (
     ? 'RATE_LIMIT_ERROR'
     : codes.every((failureCode) => failureCode === 'TIMEOUT_ERROR')
       ? 'TIMEOUT_ERROR'
-      : 'PROVIDER_UNAVAILABLE';
+      : codes.every((failureCode) => failureCode === 'EMPTY_RESPONSE')
+        ? 'EMPTY_RESPONSE'
+        : codes.every(
+              (failureCode) =>
+                failureCode === 'EMPTY_RESPONSE' ||
+                failureCode === 'MALFORMED_RESPONSE',
+            )
+          ? 'MALFORMED_RESPONSE'
+          : 'PROVIDER_UNAVAILABLE';
 
   const retryAfterSeconds = [...cooldowns.values()]
     .map(({ until }) => Math.max(0, Math.ceil((until - now) / 1_000)))
     .filter((seconds) => seconds > 0)
     .sort((left, right) => left - right)[0];
 
-  return new StructuredCompletionError(
-    code,
-    'All configured AI providers are temporarily unavailable',
-    retryAfterSeconds,
-  );
+  const message =
+    code === 'EMPTY_RESPONSE' || code === 'MALFORMED_RESPONSE'
+      ? 'All configured AI providers returned an unusable response'
+      : 'All configured AI providers are temporarily unavailable';
+
+  return new StructuredCompletionError(code, message, retryAfterSeconds);
 };
 
 export const createStructuredCompletionRequester = (
@@ -345,7 +361,7 @@ export const createStructuredCompletionRequester = (
         result.retryAfter,
         now(),
       );
-      const cooldownSeconds = fallbackAllowed(result.code)
+      const cooldownSeconds = cooldownAllowed(result.code)
         ? (retryAfterSeconds ?? defaultCooldownSeconds(result.code))
         : undefined;
 

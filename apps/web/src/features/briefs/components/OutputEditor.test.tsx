@@ -190,6 +190,7 @@ describe('OutputEditor header', () => {
         onInterviewAccept={async () => true}
         onInterviewAnswer={async () => true}
         onInterviewFinish={async () => true}
+        onResolveBlockingQuestion={async () => true}
         onInterviewResume={async () => true}
         onInterviewSkip={async () => true}
         onInterviewStart={async () => true}
@@ -210,17 +211,82 @@ describe('OutputEditor header', () => {
     expect(headerBeforeStepper).not.toContain(
       uiCopy.english.workspace.steps.scope.action,
     );
+    expect(headerBeforeStepper).not.toContain('sticky top-16');
     expect(headerBeforeStepper).toContain(
       `aria-label="${uiCopy.english.output.copy}"`,
     );
     expect(markup).toContain('role="tablist"');
     expect(markup.match(/role="tab"/g)).toHaveLength(3);
+    expect(markup).toContain('whitespace-nowrap');
+    expect(markup).toContain('scroll-px-3');
     expect(markup).toContain('id="brief-tab"');
     expect(markup).toContain('id="scope-tab"');
     expect(markup).toContain('id="readiness-tab"');
     expect(markup).not.toContain('id="deliverables-tab"');
     expect(markup).not.toContain('id="questions-tab"');
+    expect(markup).not.toContain(uiCopy.english.output.manualEditNotice(false));
     expect(markup).toContain('data-stage="questions" data-status="completed"');
     expect(markup).toContain('data-stage="scope" data-status="current"');
   });
+
+  it.each(['english', 'hinglish'] as const)(
+    'explains export-only manual brief edits with a path to resolve open questions in %s',
+    (language) => {
+      const copy = uiCopy[language].output;
+      const markup = renderToStaticMarkup(
+        <OutputEditor
+          analysis={sampleAnalysis}
+          clarificationError={null}
+          draftSaveStatus="saved"
+          editor={{
+            briefValues: {
+              ...(Object.fromEntries(
+                Object.entries(sampleAnalysis.brief).map(([key, field]) => [
+                  key,
+                  field.value,
+                ]),
+              ) as Record<keyof ProjectBrief, string>),
+              budget: '₹25,000',
+            },
+            deliverables: sampleAnalysis.deliverables.map((item) => ({
+              ...item,
+              completed: false,
+            })),
+            isBriefFieldEdited: (key) => key === 'budget',
+            updateBriefField: vi.fn(),
+          }}
+          interviewSnapshot={null}
+          isApplyingScope={false}
+          isApprovingReadiness={false}
+          isAssessingReadiness={false}
+          isClarifying={false}
+          isNegotiatingScope={false}
+          language={language}
+          onApproveScope={async () => true}
+          onApproveReadiness={async () => true}
+          onGenerateReadiness={async () => true}
+          onGenerateScopeOptions={async () => true}
+          onInterviewAccept={async () => true}
+          onInterviewAnswer={async () => true}
+          onInterviewFinish={async () => true}
+          onResolveBlockingQuestion={async () => true}
+          onInterviewResume={async () => true}
+          onInterviewSkip={async () => true}
+          onInterviewStart={async () => true}
+          onUpdateReadinessCriterion={vi.fn()}
+          readinessAssessment={null}
+          readinessCriteria={[]}
+          readinessError={null}
+          hasReadinessEdits={false}
+          scopeNegotiation={null}
+          scopeDraft={null}
+          scopeNegotiationError={null}
+          onScopeDraftChange={vi.fn()}
+        />,
+      );
+
+      expect(markup).toContain(copy.manualEditNotice(true));
+      expect(markup).toContain(copy.answerQuestions());
+    },
+  );
 });

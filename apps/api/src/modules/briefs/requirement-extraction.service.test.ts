@@ -169,6 +169,308 @@ describe('extractRequirements', () => {
     await expect(extractRequirements('Synthetic request')).rejects.toBe(
       malformedResponseError,
     );
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledOnce();
+  });
+
+  it('recovers once after an invalid raw requirement schema response using sanitized feedback', async () => {
+    const invalidMissingWithQuotation = {
+      requirements: [
+        validResponse.requirements[0],
+        {
+          ...validResponse.requirements[1],
+          sourceQuotations: ['Should not be present when missing'],
+        },
+      ],
+    };
+    requestStructuredJsonCompletionMock
+      .mockResolvedValueOnce(invalidMissingWithQuotation)
+      .mockResolvedValueOnce(validResponse);
+
+    await expect(extractRequirements('Synthetic request')).resolves.toEqual(
+      validResponse.requirements,
+    );
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
+    const secondMessages =
+      requestStructuredJsonCompletionMock.mock.calls[1]?.[0].userMessages;
+    expect(secondMessages).toHaveLength(2);
+    expect(secondMessages?.[1]).toContain('status="missing"');
+    expect(secondMessages?.[1]).not.toContain('Should not be present');
+  });
+
+  it('recovers once after an invalid adaptive requirement reference response', async () => {
+    const activeRequirementId = 'requirement-active';
+    const adaptiveContext: AdaptiveExtractionContext = {
+      requirements: [
+        {
+          id: activeRequirementId,
+          category: 'timeline',
+          label: 'Timeline',
+          status: 'missing',
+          value: 'To be confirmed',
+        },
+      ],
+      answerHistory: [],
+      remainingQuestions: [
+        {
+          id: 'question-active',
+          question: 'When should it launch?',
+          whyItMatters: 'Sets schedule.',
+          suggestedAnswers: [],
+          priority: 'high',
+          requirementIds: [activeRequirementId],
+        },
+      ],
+      skippedQuestions: [],
+      activeRequirementId,
+      activeQuestionId: 'question-active',
+      activeQuestionRequirementIds: [activeRequirementId],
+    };
+    const invalidReferenceResponse = {
+      requirements: [
+        {
+          category: 'timeline',
+          kind: 'requirement',
+          basis: 'explicit_requirement',
+          statement: 'Launch in 6 weeks.',
+          status: 'confirmed',
+          operation: 'resolve',
+          targetRequirementId: 'requirement-unknown',
+          evidenceReferences: [
+            {
+              source: 'client_answer',
+              clientAnswerId: 'client-answer-1',
+              quotation: 'Launch in 6 weeks.',
+            },
+          ],
+          suggestedClarificationQuestion: null,
+        },
+      ],
+    };
+    const validAdaptiveResponse = {
+      requirements: [
+        {
+          ...invalidReferenceResponse.requirements[0],
+          targetRequirementId: activeRequirementId,
+        },
+      ],
+    };
+    requestStructuredJsonCompletionMock
+      .mockResolvedValueOnce(invalidReferenceResponse)
+      .mockResolvedValueOnce(validAdaptiveResponse);
+
+    await expect(
+      extractRequirements(
+        'Build a bakery site.',
+        [
+          {
+            id: 'client-answer-1',
+            question: 'When should it launch?',
+            answer: 'Launch in 6 weeks.',
+          },
+        ],
+        'english',
+        { adaptiveContext },
+      ),
+    ).resolves.toEqual(validAdaptiveResponse.requirements);
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
+    expect(
+      requestStructuredJsonCompletionMock.mock.calls[1]?.[0].userMessages.at(
+        -1,
+      ),
+    ).toContain('targetRequirementId');
+  });
+
+  it('recovers once when an adaptive evidence quotation is not found verbatim in the client answer', async () => {
+    const activeRequirementId = 'requirement-active';
+    const fullAnswer =
+      'Customers will send booking requests by email and get a reply within one business day.';
+    const adaptiveContext: AdaptiveExtractionContext = {
+      requirements: [
+        {
+          id: activeRequirementId,
+          category: 'functionality',
+          label: 'Required functionality',
+          status: 'missing',
+          value: 'To be confirmed',
+        },
+      ],
+      answerHistory: [],
+      remainingQuestions: [
+        {
+          id: 'question-active',
+          question: 'How should bookings work?',
+          whyItMatters: 'Clarifies functionality.',
+          suggestedAnswers: [],
+          priority: 'high',
+          requirementIds: [activeRequirementId],
+        },
+      ],
+      skippedQuestions: [],
+      activeRequirementId,
+      activeQuestionId: 'question-active',
+      activeQuestionRequirementIds: [activeRequirementId],
+    };
+    const nonVerbatimResponse = {
+      requirements: [
+        {
+          category: 'functionality',
+          kind: 'requirement',
+          basis: 'explicit_requirement',
+          statement: 'Bookings will use email requests.',
+          status: 'confirmed',
+          operation: 'resolve',
+          targetRequirementId: activeRequirementId,
+          evidenceReferences: [
+            {
+              source: 'client_answer',
+              clientAnswerId: 'client-answer-1',
+              quotation: 'Clients email bookings and receive replies quickly.',
+            },
+          ],
+          suggestedClarificationQuestion: null,
+        },
+      ],
+    };
+    const verbatimResponse = {
+      requirements: [
+        {
+          ...nonVerbatimResponse.requirements[0],
+          evidenceReferences: [
+            {
+              source: 'client_answer',
+              clientAnswerId: 'client-answer-1',
+              quotation: 'Customers will send booking requests by email',
+            },
+          ],
+        },
+      ],
+    };
+    requestStructuredJsonCompletionMock
+      .mockResolvedValueOnce(nonVerbatimResponse)
+      .mockResolvedValueOnce(verbatimResponse);
+
+    await expect(
+      extractRequirements(
+        'Build a booking site.',
+        [
+          {
+            id: 'client-answer-1',
+            question: 'How should bookings work?',
+            answer: fullAnswer,
+          },
+        ],
+        'english',
+        { adaptiveContext },
+      ),
+    ).resolves.toEqual(verbatimResponse.requirements);
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
+    expect(
+      requestStructuredJsonCompletionMock.mock.calls[1]?.[0].userMessages.at(
+        -1,
+      ),
+    ).toContain('verbatim');
+  });
+
+  it('recovers once when Attempt 1 quotes a multi-clause sentence containing an exclusion for a positive requirement', async () => {
+    const activeRequirementId = 'requirement-budget';
+    const fullAnswer =
+      'Keep costs closer to ₹30,000 for the initial release — do not include extra online payment integrations or custom animations unless approved separately.';
+    const positiveClause =
+      'Keep costs closer to ₹30,000 for the initial release';
+    const adaptiveContext: AdaptiveExtractionContext = {
+      requirements: [
+        {
+          id: activeRequirementId,
+          category: 'budget',
+          label: 'Project budget',
+          status: 'unclear',
+          value: 'Budget may be ₹30,000 or ₹45,000.',
+          evidence: [
+            {
+              source: 'original_request',
+              excerpt: 'Budget may be ₹30,000 or ₹45,000.',
+              startIndex: 0,
+              endIndex: 'Budget may be ₹30,000 or ₹45,000.'.length,
+            },
+          ],
+        },
+      ],
+      answerHistory: [],
+      remainingQuestions: [
+        {
+          id: 'question-budget',
+          question: 'What is the final approved budget for the project?',
+          whyItMatters: 'Sets project budget.',
+          suggestedAnswers: [],
+          priority: 'high',
+          requirementIds: [activeRequirementId],
+        },
+      ],
+      skippedQuestions: [],
+      activeRequirementId,
+      activeQuestionId: 'question-budget',
+      activeQuestionRequirementIds: [activeRequirementId],
+    };
+    const wideQuotationResponse = {
+      requirements: [
+        {
+          category: 'budget',
+          kind: 'requirement',
+          basis: 'explicit_requirement',
+          statement:
+            'The approved project budget is ₹30,000 for the initial release.',
+          status: 'confirmed',
+          operation: 'resolve',
+          targetRequirementId: activeRequirementId,
+          evidenceReferences: [
+            {
+              source: 'client_answer',
+              clientAnswerId: 'client-answer-1',
+              quotation: fullAnswer,
+            },
+          ],
+          suggestedClarificationQuestion: null,
+        },
+      ],
+    };
+    const isolatedClauseResponse = {
+      requirements: [
+        {
+          ...wideQuotationResponse.requirements[0],
+          evidenceReferences: [
+            {
+              source: 'client_answer',
+              clientAnswerId: 'client-answer-1',
+              quotation: positiveClause,
+            },
+          ],
+        },
+      ],
+    };
+    requestStructuredJsonCompletionMock
+      .mockResolvedValueOnce(wideQuotationResponse)
+      .mockResolvedValueOnce(isolatedClauseResponse);
+
+    await expect(
+      extractRequirements(
+        'Build a website for Sunrise Bakery.',
+        [
+          {
+            id: 'client-answer-1',
+            question: 'What is the final approved budget for the project?',
+            answer: fullAnswer,
+          },
+        ],
+        'english',
+        { adaptiveContext },
+      ),
+    ).resolves.toEqual(isolatedClauseResponse.requirements);
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
+    expect(
+      requestStructuredJsonCompletionMock.mock.calls[1]?.[0].userMessages.at(
+        -1,
+      ),
+    ).toContain('positive phrase');
   });
 
   it.each([
@@ -203,6 +505,7 @@ describe('extractRequirements', () => {
         message:
           'The AI service returned an invalid requirement extraction response',
       });
+      expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
     },
   );
 
@@ -354,7 +657,8 @@ describe('extractRequirements', () => {
         { adaptiveContext },
       ),
     ).rejects.toMatchObject({
-      code: 'INVALID_REQUEST',
+      name: 'AdaptiveContextValidationError',
+      code: 'VALIDATION_ERROR',
       message: 'Adaptive interview context exceeds the supported size',
     });
     expect(requestStructuredJsonCompletionMock).not.toHaveBeenCalled();

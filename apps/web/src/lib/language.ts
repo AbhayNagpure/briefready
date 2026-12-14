@@ -224,6 +224,10 @@ const english = {
     deliverableName: 'Work item name',
     deliverableDescription: 'Work item details',
     markComplete: (name: string) => `Mark ${name} complete`,
+    manualEditNotice: (hasOpenQuestions: boolean) =>
+      hasOpenQuestions
+        ? 'Manual edits update the copied brief only. Answer open questions to update requirements, scope, and readiness.'
+        : 'Manual edits update the copied brief only. Verified requirements, scope, and readiness stay unchanged.',
   },
   clarification: {
     review: 'Review your brief',
@@ -235,6 +239,15 @@ const english = {
     resume: 'Answer more',
     accept: 'Accept brief',
     complete: 'Brief accepted',
+    blockerQuestionNumber: (current: number, total: number) =>
+      `Blocking decision ${current} of ${total}`,
+    blockersResolvedTitle: 'Brief updated',
+    blockersResolvedDescription:
+      'Your answer has been saved and blocking decisions have been updated.',
+    blockersResolvedScopeInvalidated:
+      'Your answer has been saved. Since scope constraints changed, review Agree on work before checking readiness.',
+    goToScope: 'Review Agree on work',
+    backToReadiness: 'Back to Ready to Start?',
     questionUnavailable: 'This question is no longer available.',
     questionNumber: (current: number) => `Question ${current}`,
     finish: 'Review brief',
@@ -639,6 +652,10 @@ const hinglish = {
     deliverableName: 'Kaam ka naam',
     deliverableDescription: 'Kaam ki details',
     markComplete: (name: string) => `${name} complete mark karein`,
+    manualEditNotice: (hasOpenQuestions: boolean) =>
+      hasOpenQuestions
+        ? 'Manual edits sirf copy kiye gaye brief ko update karte hain. Requirements, scope aur readiness update karne ke liye open questions ka answer dein.'
+        : 'Manual edits sirf copy kiye gaye brief ko update karte hain. Confirmed requirements, scope aur readiness nahi badalte.',
   },
   clarification: {
     review: 'Apna brief check karein',
@@ -650,6 +667,15 @@ const hinglish = {
     resume: 'Aur answers dein',
     accept: 'Brief accept karein',
     complete: 'Brief accept ho gaya',
+    blockerQuestionNumber: (current: number, total: number) =>
+      `Zaroori decision ${current} of ${total}`,
+    blockersResolvedTitle: 'Brief update ho gaya',
+    blockersResolvedDescription:
+      'Aapka answer save ho gaya hai aur zaroori decisions update ho gaye hain.',
+    blockersResolvedScopeInvalidated:
+      'Aapka answer save ho gaya hai. Scope constraints badalne ki wajah se Ready to Start? se pehle Kaam tay karein check karein.',
+    goToScope: 'Kaam tay karein dekhein',
+    backToReadiness: 'Ready to Start? par wapas jayein',
     questionUnavailable: 'Yeh question ab available nahi hai.',
     questionNumber: (current: number) => `Question ${current}`,
     finish: 'Brief check karein',

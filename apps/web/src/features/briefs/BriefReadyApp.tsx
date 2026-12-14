@@ -72,6 +72,7 @@ export function BriefReadyApp() {
     readinessAssessment,
     readinessCriteria,
     readinessError,
+    resolveBlockingQuestion,
     resumeInterview,
     scopeNegotiation,
     scopeDraft,
@@ -187,6 +188,7 @@ export function BriefReadyApp() {
         onInterviewAccept={acceptInterview}
         onInterviewAnswer={answerInterviewQuestion}
         onInterviewFinish={finishInterview}
+        onResolveBlockingQuestion={resolveBlockingQuestion}
         onInterviewResume={resumeInterview}
         onInterviewSkip={skipInterviewQuestion}
         onInterviewStart={startInterview}

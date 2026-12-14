@@ -363,4 +363,26 @@ describe('project draft storage', () => {
     expect(saveProjectDraft(draft, storage)).toBe(false);
     expect(storage.setItem).not.toHaveBeenCalled();
   });
+
+  it('rejects saving orphaned readiness criteria without a readiness assessment', () => {
+    const storage = memoryStorage();
+    const draft = createDraft();
+    draft.project.readinessAssessment = null;
+
+    expect(saveProjectDraft(draft, storage)).toBe(false);
+    expect(storage.setItem).not.toHaveBeenCalled();
+  });
+
+  it('clears stale persisted readiness criteria when a stored draft has no assessment', () => {
+    const storage = memoryStorage();
+    const legacyDraft = createDraft();
+    legacyDraft.project.readinessAssessment = null;
+    storage.setItem(PROJECT_DRAFT_STORAGE_KEY, JSON.stringify(legacyDraft));
+
+    const restored = readProjectDraft(storage);
+    expect(restored).not.toBeNull();
+    expect(restored?.project.readinessAssessment).toBeNull();
+    expect(restored?.project.readinessCriteria).toEqual([]);
+    expect(restored?.project.editedReadinessCriterionIds).toEqual([]);
+  });
 });

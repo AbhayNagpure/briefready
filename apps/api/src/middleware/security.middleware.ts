@@ -39,17 +39,25 @@ export const createCorsMiddleware = (
   });
 };
 
-type RateLimitedOperation = 'analysis' | 'clarification';
+type RateLimitedOperation =
+  'analysis' | 'clarification' | 'interview' | 'negotiation' | 'readiness';
+
+const rateLimitMessages: Record<RateLimitedOperation, string> = {
+  analysis: 'Too many analysis requests. Please wait before trying again.',
+  clarification:
+    'Too many clarification requests. Please wait before trying again.',
+  interview: 'Too many interview requests. Please wait before trying again.',
+  negotiation:
+    'Too many scope negotiation requests. Please wait before trying again.',
+  readiness: 'Too many readiness requests. Please wait before trying again.',
+};
 
 const rateLimitResponse = (
   operation: RateLimitedOperation,
 ): ApiErrorResponse => ({
   error: {
     code: 'RATE_LIMITED',
-    message:
-      operation === 'analysis'
-        ? 'Too many analysis requests. Please wait before trying again.'
-        : 'Too many clarification requests. Please wait before trying again.',
+    message: rateLimitMessages[operation],
   },
 });
 

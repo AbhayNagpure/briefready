@@ -283,6 +283,23 @@ const projectStateSchema = z
       }
     }
 
+    if (project.readinessAssessment === null) {
+      if (project.readinessCriteria.length > 0) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Saved readiness criteria require a readiness assessment',
+          path: ['readinessCriteria'],
+        });
+      }
+      if (project.editedReadinessCriterionIds.length > 0) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Saved criterion edits require a readiness assessment',
+          path: ['editedReadinessCriterionIds'],
+        });
+      }
+    }
+
     const criterionIds = new Set(project.readinessCriteria.map(({ id }) => id));
     project.editedReadinessCriterionIds.forEach((id, index) => {
       if (!criterionIds.has(id)) {
@@ -336,6 +353,50 @@ const defaultStorage = (): BrowserStorage | null => {
   }
 };
 
+const sanitizePersistedDraft = (rawDraft: unknown): unknown => {
+  if (
+    typeof rawDraft !== 'object' ||
+    rawDraft === null ||
+    Array.isArray(rawDraft)
+  ) {
+    return rawDraft;
+  }
+
+  const record = rawDraft as Record<string, unknown>;
+  const project = record.project;
+  if (
+    typeof project !== 'object' ||
+    project === null ||
+    Array.isArray(project)
+  ) {
+    return rawDraft;
+  }
+
+  const projectRecord = project as Record<string, unknown>;
+  if (projectRecord.readinessAssessment !== null) {
+    return rawDraft;
+  }
+
+  const hasStaleCriteria =
+    Array.isArray(projectRecord.readinessCriteria) &&
+    projectRecord.readinessCriteria.length > 0;
+  const hasStaleEdits =
+    Array.isArray(projectRecord.editedReadinessCriterionIds) &&
+    projectRecord.editedReadinessCriterionIds.length > 0;
+  if (!hasStaleCriteria && !hasStaleEdits) {
+    return rawDraft;
+  }
+
+  return {
+    ...record,
+    project: {
+      ...projectRecord,
+      readinessCriteria: [],
+      editedReadinessCriterionIds: [],
+    },
+  };
+};
+
 export const readProjectDraft = (
   storage: BrowserStorage | null = defaultStorage(),
 ): ProjectDraft | null => {
@@ -349,7 +410,9 @@ export const readProjectDraft = (
       return null;
     }
 
-    const parsed = projectDraftSchema.safeParse(JSON.parse(saved));
+    const parsed = projectDraftSchema.safeParse(
+      sanitizePersistedDraft(JSON.parse(saved)),
+    );
     if (parsed.success) {
       return parsed.data;
     }

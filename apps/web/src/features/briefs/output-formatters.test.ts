@@ -475,6 +475,93 @@ Budget: ₹15,000
     expect(output).not.toContain('To be confirmed');
     expect(output).not.toContain('Baad mein decide karna hai');
   });
+
+  it('keeps approved scope buckets under Pages and Scope when open decisions exist', () => {
+    const brief = createBrief({
+      summary: { status: 'confirmed', value: 'Build an online store.' },
+      scope: {
+        status: 'unclear',
+        value:
+          'Essential:\n- Online store\n\nOptional:\n- Product reviews\n\nDeferred:\n- Mobile app\n\nOpen decisions:\n- Design: The layout needs details.\n\nTo be confirmed',
+      },
+      design: {
+        status: 'unclear',
+        value:
+          'Needs an answer:\n- The layout needs details.\n\nStill open: To be confirmed',
+      },
+    });
+
+    const output = formatBriefForCopy(brief, valuesFor(brief));
+
+    expect(output).toContain(`2. Pages and Scope
+Essential:
+- Online store
+
+Optional:
+- Product reviews
+
+Deferred:
+- Mobile app`);
+    expect(output).toContain(`3. Pending Decisions
+- Project name
+- Goals
+- Who will use it
+- What is included:
+  - Design: The layout needs details.`);
+    expect(output).not.toContain('- What is included:\n  Essential:');
+  });
+
+  it('keeps Hinglish approved scope buckets without moving them to Baaki Decisions', () => {
+    const brief = createBrief({
+      summary: { status: 'confirmed', value: 'Online store banana hai.' },
+      scope: {
+        status: 'unclear',
+        value:
+          'Zaroori:\n- Online store\n\nOptional:\n- Reviews\n\nBaad mein:\n- Mobile app\n\nOpen decisions:\n- Design: Layout finalize karna hai\n\nTo be confirmed',
+      },
+    });
+    const values = createEditableBriefValues(brief, 'hinglish');
+
+    const output = formatBriefForCopy(brief, values, 'hinglish');
+
+    expect(output).toContain(`2. Pages aur Scope
+Zaroori:
+- Online store
+
+Optional:
+- Reviews
+
+Baad mein:
+- Mobile app`);
+    expect(output).toContain(
+      `- Kya include hai:\n  - Design: Layout finalize karna hai`,
+    );
+    expect(output).not.toContain('- Kya include hai:\n  Zaroori:');
+  });
+
+  it('preserves manual edits inside approved scope buckets alongside confirmed scope', () => {
+    const brief = createBrief({
+      summary: { status: 'confirmed', value: 'Build a clinic site.' },
+      scope: {
+        status: 'confirmed',
+        value: 'Essential:\n- Booking form\n\nDeferred:\n- Patient portal',
+      },
+    });
+    const values = valuesFor(brief, {
+      scope:
+        'Essential:\n- Appointment booking form\n\nDeferred:\n- Patient portal',
+    });
+
+    const output = formatBriefForCopy(brief, values);
+
+    expect(output).toContain(`2. Pages and Scope
+Essential:
+- Appointment booking form
+
+Deferred:
+- Patient portal`);
+    expect(output).not.toContain('- What is included');
+  });
 });
 
 describe('formatDeliverablesForCopy', () => {

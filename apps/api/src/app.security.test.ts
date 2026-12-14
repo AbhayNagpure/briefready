@@ -177,6 +177,68 @@ describe('API production security', () => {
     );
   });
 
+  it('enforces independent quotas across interview, negotiation, and readiness endpoints', async () => {
+    await withServer(
+      createTestConfiguration({
+        ANALYZE_RATE_LIMIT_MAX: '1',
+        CLARIFY_RATE_LIMIT_MAX: '1',
+        INTERVIEW_RATE_LIMIT_MAX: '2',
+        NEGOTIATE_RATE_LIMIT_MAX: '1',
+        READINESS_RATE_LIMIT_MAX: '1',
+      }),
+      async (baseUrl) => {
+        const postEmpty = (path: string) =>
+          fetch(`${baseUrl}${path}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({}),
+          });
+
+        expect((await postEmpty('/api/briefs/analyze')).status).toBe(400);
+        expect((await postEmpty('/api/briefs/analyze')).status).toBe(429);
+
+        // Exhausting analysis must not block negotiation, interview, or readiness.
+        expect((await postEmpty('/api/briefs/negotiate')).status).toBe(400);
+        const negotiateLimited = await postEmpty('/api/briefs/negotiate');
+        expect(negotiateLimited.status).toBe(429);
+        expect(await negotiateLimited.json()).toEqual({
+          error: {
+            code: 'RATE_LIMITED',
+            message:
+              'Too many scope negotiation requests. Please wait before trying again.',
+          },
+        });
+
+        expect((await postEmpty('/api/briefs/readiness')).status).toBe(400);
+        const readinessLimited = await postEmpty('/api/briefs/readiness');
+        expect(readinessLimited.status).toBe(429);
+        expect(await readinessLimited.json()).toEqual({
+          error: {
+            code: 'RATE_LIMITED',
+            message:
+              'Too many readiness requests. Please wait before trying again.',
+          },
+        });
+
+        expect((await postEmpty('/api/briefs/interview/next')).status).toBe(
+          400,
+        );
+        expect((await postEmpty('/api/briefs/interview/next')).status).toBe(
+          400,
+        );
+        const interviewLimited = await postEmpty('/api/briefs/interview/next');
+        expect(interviewLimited.status).toBe(429);
+        expect(await interviewLimited.json()).toEqual({
+          error: {
+            code: 'RATE_LIMITED',
+            message:
+              'Too many interview requests. Please wait before trying again.',
+          },
+        });
+      },
+    );
+  });
+
   it('uses the configured trusted proxy hop when identifying clients', async () => {
     await withServer(
       createTestConfiguration({

@@ -476,4 +476,111 @@ describe('clarifyBrief', () => {
       ),
     ).rejects.toBe(providerError);
   });
+
+  it('resolves blocker answers even when the quoted phrase also appears in the original request or an earlier answer', async () => {
+    const requestWithAmbiguousPhrase =
+      'Build a portfolio website. Contact form might be added later. Launch in June.';
+    const requestAnalysis = buildStructuredBrief({
+      originalRequest: requestWithAmbiguousPhrase,
+      exclusionRequirementIds: [],
+      requirements: [
+        {
+          id: 'requirement-1',
+          category: 'project_overview',
+          label: 'Project overview',
+          status: 'confirmed',
+          value: 'Build a portfolio website.',
+          evidence: [
+            {
+              source: 'original_request',
+              excerpt: 'Build a portfolio website.',
+              startIndex: 0,
+              endIndex: 'Build a portfolio website.'.length,
+            },
+          ],
+        },
+        {
+          id: 'requirement-2',
+          category: 'functionality',
+          label: 'Required functionality',
+          status: 'unclear',
+          value: 'Contact form might be added later.',
+          evidence: [
+            {
+              source: 'original_request',
+              excerpt: 'Contact form might be added later.',
+              startIndex: requestWithAmbiguousPhrase.indexOf(
+                'Contact form might be added later.',
+              ),
+              endIndex:
+                requestWithAmbiguousPhrase.indexOf(
+                  'Contact form might be added later.',
+                ) + 'Contact form might be added later.'.length,
+            },
+          ],
+        },
+      ],
+    });
+    const blockerQuestion = requestAnalysis.clarificationQuestions.find(
+      ({ requirementIds }) => requirementIds.includes('requirement-2'),
+    );
+    if (blockerQuestion === undefined) {
+      throw new Error('Expected a functionality blocker question');
+    }
+
+    extractRequirementsMock.mockResolvedValue([
+      {
+        category: 'functionality',
+        kind: 'requirement',
+        basis: 'explicit_requirement',
+        statement: 'Visitors must be able to submit a contact form.',
+        status: 'confirmed',
+        sourceQuotations: ['Contact form'],
+        suggestedClarificationQuestion: null,
+      },
+    ]);
+
+    const result = await clarifyBrief({
+      language: 'english',
+      originalRequest: requestWithAmbiguousPhrase,
+      previousAnalysis: requestAnalysis,
+      previousAnswers: [
+        {
+          id: 'client-answer-1',
+          questionId: blockerQuestion.id,
+          question: blockerQuestion.question,
+          status: 'answered',
+          answer: 'Maybe Contact form if budget allows.',
+        },
+      ],
+      answers: [
+        {
+          questionId: blockerQuestion.id,
+          question: blockerQuestion.question,
+          status: 'answered',
+          answer: 'Contact form',
+        },
+      ],
+    });
+
+    expect(result.analysis.requirements).toContainEqual(
+      expect.objectContaining({
+        id: 'requirement-2',
+        status: 'confirmed',
+        value: 'Visitors must be able to submit a contact form.',
+        evidence: [
+          {
+            source: 'client_answer',
+            clientAnswerId: 'client-answer-2',
+            excerpt: 'Contact form',
+          },
+        ],
+      }),
+    );
+    expect(
+      result.analysis.clarificationQuestions.some(({ requirementIds }) =>
+        requirementIds.includes('requirement-2'),
+      ),
+    ).toBe(false);
+  });
 });

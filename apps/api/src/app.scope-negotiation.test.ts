@@ -290,4 +290,59 @@ describe('scope negotiation API', () => {
       },
     });
   });
+
+  it('recovers once on POST /api/briefs/negotiate after a semantic contract violation', async () => {
+    const firstInvalid = {
+      ...providerProposal,
+      proposals: [
+        {
+          ...providerProposal.proposals[0],
+          priorities: [
+            ...providerProposal.proposals[0].priorities,
+            { requirementId: 'requirement-unknown', priority: 'essential' },
+          ],
+        },
+      ],
+    };
+    requestStructuredJsonCompletionMock
+      .mockResolvedValueOnce(firstInvalid)
+      .mockResolvedValueOnce(providerProposal);
+
+    const response = await postJson(baseUrl, '/api/briefs/negotiate', {
+      analysis: analysisFixture(),
+    });
+    const body = scopeNegotiationResponseSchema.parse(await response.json());
+
+    expect(response.status).toBe(200);
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
+    expect(body.proposals).toEqual(providerProposal.proposals);
+  });
+
+  it('rejects unsupported numeric claims with HTTP 502 even after recovery attempt', async () => {
+    const invalidNumeric = {
+      ...providerProposal,
+      proposals: [
+        {
+          ...providerProposal.proposals[0],
+          summary: 'Deliver for ₹75,000 in 2 weeks.',
+        },
+      ],
+    };
+    requestStructuredJsonCompletionMock.mockResolvedValue(invalidNumeric);
+
+    const response = await postJson(baseUrl, '/api/briefs/negotiate', {
+      analysis: analysisFixture(),
+    });
+    const body = apiErrorResponseSchema.parse(await response.json());
+
+    expect(response.status).toBe(502);
+    expect(requestStructuredJsonCompletionMock).toHaveBeenCalledTimes(2);
+    expect(body).toEqual({
+      error: {
+        code: 'UPSTREAM_UNAVAILABLE',
+        message:
+          'The AI service returned an unusable response. Please try again.',
+      },
+    });
+  });
 });

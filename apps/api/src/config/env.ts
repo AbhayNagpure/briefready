@@ -14,8 +14,11 @@ const DEFAULT_OPENROUTER_MODEL = 'openrouter/free';
 const DEFAULT_ALLOWED_ORIGIN = 'http://localhost:5173';
 const DEFAULT_REQUEST_BODY_LIMIT_BYTES = 512 * 1024;
 const DEFAULT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
-const DEFAULT_ANALYZE_RATE_LIMIT_MAX = 10;
-const DEFAULT_CLARIFY_RATE_LIMIT_MAX = 20;
+const DEFAULT_ANALYZE_RATE_LIMIT_MAX = 30;
+const DEFAULT_CLARIFY_RATE_LIMIT_MAX = 40;
+const DEFAULT_INTERVIEW_RATE_LIMIT_MAX = 80;
+const DEFAULT_NEGOTIATE_RATE_LIMIT_MAX = 30;
+const DEFAULT_READINESS_RATE_LIMIT_MAX = 30;
 const INTEGER_PATTERN = /^(0|[1-9]\d*)$/;
 const WHITESPACE_PATTERN = /\s/;
 
@@ -37,6 +40,9 @@ interface ServerEnvironmentSource {
   readonly RATE_LIMIT_WINDOW_MS?: string | undefined;
   readonly ANALYZE_RATE_LIMIT_MAX?: string | undefined;
   readonly CLARIFY_RATE_LIMIT_MAX?: string | undefined;
+  readonly INTERVIEW_RATE_LIMIT_MAX?: string | undefined;
+  readonly NEGOTIATE_RATE_LIMIT_MAX?: string | undefined;
+  readonly READINESS_RATE_LIMIT_MAX?: string | undefined;
 }
 
 export interface ServerEnvironment {
@@ -55,6 +61,9 @@ export interface ServerEnvironment {
   readonly rateLimitWindowMs: number;
   readonly analyzeRateLimitMax: number;
   readonly clarifyRateLimitMax: number;
+  readonly interviewRateLimitMax: number;
+  readonly negotiateRateLimitMax: number;
+  readonly readinessRateLimitMax: number;
 }
 
 const parseInteger = (
@@ -264,6 +273,27 @@ export const parseServerEnvironment = (
       'CLARIFY_RATE_LIMIT_MAX',
       source.CLARIFY_RATE_LIMIT_MAX,
       DEFAULT_CLARIFY_RATE_LIMIT_MAX,
+      1,
+      1000,
+    ),
+    interviewRateLimitMax: parseInteger(
+      'INTERVIEW_RATE_LIMIT_MAX',
+      source.INTERVIEW_RATE_LIMIT_MAX,
+      DEFAULT_INTERVIEW_RATE_LIMIT_MAX,
+      1,
+      1000,
+    ),
+    negotiateRateLimitMax: parseInteger(
+      'NEGOTIATE_RATE_LIMIT_MAX',
+      source.NEGOTIATE_RATE_LIMIT_MAX,
+      DEFAULT_NEGOTIATE_RATE_LIMIT_MAX,
+      1,
+      1000,
+    ),
+    readinessRateLimitMax: parseInteger(
+      'READINESS_RATE_LIMIT_MAX',
+      source.READINESS_RATE_LIMIT_MAX,
+      DEFAULT_READINESS_RATE_LIMIT_MAX,
       1,
       1000,
     ),

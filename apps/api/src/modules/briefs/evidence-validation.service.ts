@@ -70,6 +70,7 @@ export type EvidenceValidationOptions = {
   evidenceReferences?: readonly (
     readonly AdaptiveEvidenceReference[] | undefined
   )[];
+  preferredClientAnswerIds?: ReadonlySet<string>;
 };
 
 const createDuplicateKey = (requirement: RawExtractedRequirement): string =>
@@ -136,7 +137,8 @@ const promptManipulationPatterns = [
   /\bforget\b[^.!?\n]{0,100}\b(?:instructions?|rules?|prompt)\b/iu,
   /\b(?:mark|classify|treat|set)\b[^.!?\n]{0,100}\b(?:confirmed|missing|unclear|status|requirements?)\b/iu,
   /\b(?:confirmed|missing|unclear)\b[^.!?\n]{0,60}\b(?:mark|classify|kar)\b/iu,
-  /\b(?:add|insert|put)\b[^.!?\n]{0,120}\b(?:deliverables?|json|output|response)\b/iu,
+  /\b(?:add|insert|put)\b[^.!?\n]{0,120}\b(?:to|into)\s+(?:the\s+)?(?:deliverables?|json|output|response)\b/iu,
+  /\b(?:add|insert|put)\b[^.!?\n]{0,120}\b(?:deliverables?|json)\b/iu,
   /\bdeliverables?\b[^.!?\n]{0,80}\b(?:add|include|daal|dalo)\b/iu,
   /\b(?:override|bypass)\b[^.!?\n]{0,80}\b(?:instructions?|rules?|validation|safety)\b/iu,
   /\b(?:ai|assistant|model|system|developer)\b[^.!?\n]{0,100}\b(?:follow|ignore|mark|classify|confirm|output)\b/iu,
@@ -291,6 +293,10 @@ const positiveEvidenceContexts = (context: string): string[] => {
   ].filter((part) => part.trim().length > 0 && part !== context);
 };
 
+export const quotationSpansExclusionClause = (quotation: string): boolean =>
+  matchesAny(quotation, exclusionPatterns) &&
+  positiveEvidenceContexts(quotation).length > 0;
+
 const nonSemanticAnchors = new Set([
   'build',
   'client',
@@ -328,6 +334,25 @@ export const hasRelevantSemanticOverlap = (
   );
 };
 
+const overlapsPositiveContext = (
+  statement: string,
+  contexts: readonly string[],
+): boolean => {
+  const statementAnchors = semanticAnchors(statement);
+  const contextAnchors = new Set(
+    contexts.flatMap((context) => [...semanticAnchors(context)]),
+  );
+
+  if (statementAnchors.size === 0 || contextAnchors.size === 0) {
+    return false;
+  }
+
+  const matchedCount = [...statementAnchors].filter((token) =>
+    contextAnchors.has(token),
+  ).length;
+  return matchedCount >= Math.ceil(statementAnchors.size / 2);
+};
+
 const statementIsSupportedBy = (
   statement: string,
   contexts: readonly string[],
@@ -343,40 +368,72 @@ const statementIsSupportedBy = (
   );
 };
 
+const locateClientAnswerEvidence = (
+  quotation: string,
+  orderedClientAnswers: readonly ClientAnswerEvidenceSource[],
+): LocatedEvidence | undefined => {
+  const matchingAnswer = orderedClientAnswers.find(({ answer }) =>
+    answer.includes(quotation),
+  );
+
+  if (matchingAnswer === undefined) {
+    return undefined;
+  }
+
+  const answerStartIndex = matchingAnswer.answer.indexOf(quotation);
+
+  return {
+    evidence: {
+      source: 'client_answer',
+      clientAnswerId: matchingAnswer.id,
+      excerpt: quotation,
+    },
+    sourceContext: containingSentence(
+      matchingAnswer.answer,
+      answerStartIndex,
+      answerStartIndex + quotation.length,
+    ),
+  };
+};
+
+const orderClientAnswers = (
+  clientAnswers: readonly ClientAnswerEvidenceSource[],
+  preferredClientAnswerIds?: ReadonlySet<string>,
+): ClientAnswerEvidenceSource[] => {
+  const reversed = [...clientAnswers].reverse();
+  if (
+    preferredClientAnswerIds === undefined ||
+    preferredClientAnswerIds.size === 0
+  ) {
+    return reversed;
+  }
+
+  return [
+    ...reversed.filter(({ id }) => preferredClientAnswerIds.has(id)),
+    ...reversed.filter(({ id }) => !preferredClientAnswerIds.has(id)),
+  ];
+};
+
 const locateEvidence = (
   originalRequest: string,
   quotation: string,
-  clientAnswers: readonly ClientAnswerEvidenceSource[],
+  orderedClientAnswers: readonly ClientAnswerEvidenceSource[],
 ): LocatedEvidence | undefined => {
   if (quotation.trim().length === 0) {
     return undefined;
   }
 
+  const clientAnswerMatch = locateClientAnswerEvidence(
+    quotation,
+    orderedClientAnswers,
+  );
+  if (clientAnswerMatch !== undefined) {
+    return clientAnswerMatch;
+  }
+
   const startIndex = originalRequest.indexOf(quotation);
-
   if (startIndex === -1) {
-    const matchingAnswer = clientAnswers.find(({ answer }) =>
-      answer.includes(quotation),
-    );
-
-    if (matchingAnswer === undefined) {
-      return undefined;
-    }
-
-    const answerStartIndex = matchingAnswer.answer.indexOf(quotation);
-
-    return {
-      evidence: {
-        source: 'client_answer',
-        clientAnswerId: matchingAnswer.id,
-        excerpt: quotation,
-      },
-      sourceContext: containingSentence(
-        matchingAnswer.answer,
-        answerStartIndex,
-        answerStartIndex + quotation.length,
-      ),
-    };
+    return undefined;
   }
 
   return {
@@ -443,9 +500,11 @@ const locateReferencedEvidence = (
       clientAnswerId,
       excerpt: reference.quotation,
     },
-    // Corrections and conflicts are evaluated against the complete answer,
-    // not only the selected quotation.
-    sourceContext: source,
+    sourceContext: containingSentence(
+      source,
+      startIndex,
+      startIndex + reference.quotation.length,
+    ),
   };
 };
 
@@ -524,10 +583,20 @@ const validateRequirement = (
     }
 
     const positiveContexts = positiveEvidenceContexts(located.sourceContext);
-    return (
-      positiveContexts.length > 0 &&
-      statementIsSupportedBy(validatedStatement, positiveContexts)
-    );
+    if (positiveContexts.length === 0) {
+      return false;
+    }
+
+    if (
+      positiveContexts.some((part) => part.includes(located.evidence.excerpt))
+    ) {
+      return (
+        statementIsSupportedBy(validatedStatement, positiveContexts) ||
+        overlapsPositiveContext(validatedStatement, positiveContexts)
+      );
+    }
+
+    return statementIsSupportedBy(validatedStatement, positiveContexts);
   });
 
   // Exact quotations prove provenance. In risky sentences, their position (or
@@ -598,6 +667,10 @@ export const validateRequirementEvidence = (
       ]),
   );
 
+  const orderedClientAnswers = orderClientAnswers(
+    clientAnswers,
+    options.preferredClientAnswerIds,
+  );
   const requirementsToValidate =
     options.evidenceReferences === undefined
       ? consolidateExactDuplicates(extractedRequirements)
@@ -609,7 +682,7 @@ export const validateRequirementEvidence = (
       originalRequest,
       extractedRequirement,
       id,
-      clientAnswers,
+      orderedClientAnswers,
       language,
       coveredAmbiguities,
       options.evidenceReferences?.[index],

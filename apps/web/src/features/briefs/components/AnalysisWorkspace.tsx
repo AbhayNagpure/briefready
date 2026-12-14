@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import type {
   AnalyzeResponse,
+  ClarificationQuestion,
   InterviewSnapshot,
   ReadinessAssessment,
   ScopeNegotiation,
@@ -36,6 +37,10 @@ type AnalysisWorkspaceProps = {
   onInterviewAccept: () => Promise<boolean>;
   onInterviewAnswer: (answer: string) => Promise<boolean>;
   onInterviewFinish: () => Promise<boolean>;
+  onResolveBlockingQuestion: (
+    question: ClarificationQuestion,
+    answer: string,
+  ) => Promise<boolean>;
   onInterviewResume: () => Promise<boolean>;
   onInterviewSkip: () => Promise<boolean>;
   onInterviewStart: () => Promise<boolean>;
@@ -77,6 +82,7 @@ export function AnalysisWorkspace({
   onInterviewAccept,
   onInterviewAnswer,
   onInterviewFinish,
+  onResolveBlockingQuestion,
   onInterviewResume,
   onInterviewSkip,
   onInterviewStart,
@@ -156,6 +162,7 @@ export function AnalysisWorkspace({
           onInterviewAccept={onInterviewAccept}
           onInterviewAnswer={onInterviewAnswer}
           onInterviewFinish={onInterviewFinish}
+          onResolveBlockingQuestion={onResolveBlockingQuestion}
           onInterviewResume={onInterviewResume}
           onInterviewSkip={onInterviewSkip}
           onInterviewStart={onInterviewStart}

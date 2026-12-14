@@ -38,25 +38,28 @@ All local variables belong in the single `.env` file at the repository root.
 Do not create an environment file inside `apps/api` or `apps/web`, and never
 commit API keys.
 
-| Variable                   | Purpose                                  | Local default              |
-| -------------------------- | ---------------------------------------- | -------------------------- |
-| `NODE_ENV`                 | Server runtime mode                      | `development`              |
-| `PORT`                     | API listening port                       | `3000`                     |
-| `GROQ_API_KEY`             | Primary server-only AI credential        | Optional                   |
-| `GROQ_MODEL`               | Primary Groq model                       | `openai/gpt-oss-120b`      |
-| `GEMINI_API_KEY`           | Secondary server-only AI credential      | Optional                   |
-| `GEMINI_MODEL`             | Secondary Gemini model                   | `gemini-3.5-flash-lite`    |
-| `OPENROUTER_ENABLED`       | Enable the final optional provider       | `false`                    |
-| `OPENROUTER_API_KEY`       | Optional OpenRouter credential           | Optional                   |
-| `OPENROUTER_MODEL`         | Free-only OpenRouter model or router     | `openrouter/free`          |
-| `CORS_ALLOWED_ORIGINS`     | Comma-separated, exact frontend origins  | `http://localhost:5173`    |
-| `TRUST_PROXY_HOPS`         | Number of trusted reverse-proxy hops     | `0`                        |
-| `REQUEST_BODY_LIMIT_BYTES` | Maximum JSON request size                | `524288`                   |
-| `RATE_LIMIT_WINDOW_MS`     | Analyze and clarify quota window         | `900000`                   |
-| `ANALYZE_RATE_LIMIT_MAX`   | Analysis requests per IP and window      | `10`                       |
-| `CLARIFY_RATE_LIMIT_MAX`   | Clarification requests per IP and window | `20`                       |
-| `VITE_API_BASE_URL`        | Public API URL embedded in the web build | Empty; use the local proxy |
-| `VITE_API_PROXY_TARGET`    | Development proxy target                 | `http://localhost:3000`    |
+| Variable                   | Purpose                                   | Local default              |
+| -------------------------- | ----------------------------------------- | -------------------------- |
+| `NODE_ENV`                 | Server runtime mode                       | `development`              |
+| `PORT`                     | API listening port                        | `3000`                     |
+| `GROQ_API_KEY`             | Primary server-only AI credential         | Optional                   |
+| `GROQ_MODEL`               | Primary Groq model                        | `openai/gpt-oss-120b`      |
+| `GEMINI_API_KEY`           | Secondary server-only AI credential       | Optional                   |
+| `GEMINI_MODEL`             | Secondary Gemini model                    | `gemini-3.5-flash-lite`    |
+| `OPENROUTER_ENABLED`       | Enable the final optional provider        | `false`                    |
+| `OPENROUTER_API_KEY`       | Optional OpenRouter credential            | Optional                   |
+| `OPENROUTER_MODEL`         | Free-only OpenRouter model or router      | `openrouter/free`          |
+| `CORS_ALLOWED_ORIGINS`     | Comma-separated, exact frontend origins   | `http://localhost:5173`    |
+| `TRUST_PROXY_HOPS`         | Number of trusted reverse-proxy hops      | `0`                        |
+| `REQUEST_BODY_LIMIT_BYTES` | Maximum JSON request size                 | `524288`                   |
+| `RATE_LIMIT_WINDOW_MS`     | Rate-limit window duration in ms          | `900000`                   |
+| `ANALYZE_RATE_LIMIT_MAX`   | Analysis requests per IP and window       | `30`                       |
+| `CLARIFY_RATE_LIMIT_MAX`   | Clarification requests per IP and window  | `40`                       |
+| `INTERVIEW_RATE_LIMIT_MAX` | Interview step requests per IP and window | `80`                       |
+| `NEGOTIATE_RATE_LIMIT_MAX` | Scope negotiation requests per IP/window  | `30`                       |
+| `READINESS_RATE_LIMIT_MAX` | Readiness check requests per IP/window    | `30`                       |
+| `VITE_API_BASE_URL`        | Public API URL embedded in the web build  | Empty; use the local proxy |
+| `VITE_API_PROXY_TARGET`    | Development proxy target                  | `http://localhost:3000`    |
 
 `CORS_ALLOWED_ORIGINS` is required when `NODE_ENV=production`. Each entry must
 be an exact `http` or `https` origin, without a path. Keep
@@ -64,6 +67,23 @@ be an exact `http` or `https` origin, without a path. Keep
 At least one AI provider key must be configured. Groq is tried first, followed
 by Gemini. OpenRouter is used only when `OPENROUTER_ENABLED=true`, requires its
 API key, and accepts only `openrouter/free` or an explicit `:free` model.
+
+### Recommended demo configuration
+
+Each workflow stage enforces its own IP-scoped quota over `RATE_LIMIT_WINDOW_MS`
+(`900000` ms / 15 minutes by default). The default limits (`30` analyze, `80`
+interview steps, `40` clarification blocker rounds, `30` scope negotiations and
+approvals, and `30` readiness checks and approvals) support several consecutive
+end-to-end project demonstrations from a single browser while still bounding
+abusive bursts.
+
+For live multi-judge evaluation from a shared venue network or consecutive
+back-to-back demos, raise the per-window caps explicitly in `.env` (for
+example: `RATE_LIMIT_WINDOW_MS=900000`, `ANALYZE_RATE_LIMIT_MAX=60`,
+`CLARIFY_RATE_LIMIT_MAX=80`, `INTERVIEW_RATE_LIMIT_MAX=160`,
+`NEGOTIATE_RATE_LIMIT_MAX=60`, `READINESS_RATE_LIMIT_MAX=60`) instead of
+disabling rate limiting, and keep `TRUST_PROXY_HOPS` matched to the reverse
+proxy hop count so client IPs are counted individually.
 
 To optionally verify the Groq connection with synthetic input, configure `GROQ_API_KEY` and run:
 

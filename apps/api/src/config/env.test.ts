@@ -18,8 +18,11 @@ describe('parseServerEnvironment', () => {
       trustProxyHops: 0,
       requestBodyLimitBytes: 524_288,
       rateLimitWindowMs: 900_000,
-      analyzeRateLimitMax: 10,
-      clarifyRateLimitMax: 20,
+      analyzeRateLimitMax: 30,
+      clarifyRateLimitMax: 40,
+      interviewRateLimitMax: 80,
+      negotiateRateLimitMax: 30,
+      readinessRateLimitMax: 30,
     });
   });
 
@@ -41,6 +44,9 @@ describe('parseServerEnvironment', () => {
         RATE_LIMIT_WINDOW_MS: '60000',
         ANALYZE_RATE_LIMIT_MAX: '4',
         CLARIFY_RATE_LIMIT_MAX: '8',
+        INTERVIEW_RATE_LIMIT_MAX: '12',
+        NEGOTIATE_RATE_LIMIT_MAX: '5',
+        READINESS_RATE_LIMIT_MAX: '6',
       }),
     ).toEqual({
       nodeEnvironment: 'development',
@@ -58,6 +64,9 @@ describe('parseServerEnvironment', () => {
       rateLimitWindowMs: 60_000,
       analyzeRateLimitMax: 4,
       clarifyRateLimitMax: 8,
+      interviewRateLimitMax: 12,
+      negotiateRateLimitMax: 5,
+      readinessRateLimitMax: 6,
     });
   });
 
@@ -175,6 +184,9 @@ describe('parseServerEnvironment', () => {
     ['RATE_LIMIT_WINDOW_MS', { RATE_LIMIT_WINDOW_MS: '999' }],
     ['ANALYZE_RATE_LIMIT_MAX', { ANALYZE_RATE_LIMIT_MAX: '0' }],
     ['CLARIFY_RATE_LIMIT_MAX', { CLARIFY_RATE_LIMIT_MAX: '1.5' }],
+    ['INTERVIEW_RATE_LIMIT_MAX', { INTERVIEW_RATE_LIMIT_MAX: '1001' }],
+    ['NEGOTIATE_RATE_LIMIT_MAX', { NEGOTIATE_RATE_LIMIT_MAX: '0' }],
+    ['READINESS_RATE_LIMIT_MAX', { READINESS_RATE_LIMIT_MAX: '-1' }],
   ] as const)('rejects invalid %s configuration', (name, source) => {
     expect(() => parseServerEnvironment(source)).toThrow(
       `${name} must be a base-10 integer`,

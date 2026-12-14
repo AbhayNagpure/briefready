@@ -129,6 +129,7 @@ Adaptive interview:
 - If the answer is ambiguous, keep the active decision unclear and ask one distinct follow-up. Do not force confirmation or return only unrelated changes.
 - Leave unrelated confirmed decisions untouched and omit them from the response.
 - Every evidence reference names its real source. clientAnswerId is the supplied source ID for answer evidence and null for original-request evidence.
+- When a client answer combines a positive decision with an exclusion or side note, quote only the exact positive clause supporting the requirement and quote any exclusion separately.
 - Do not repeat answered or skipped questions.`;
 
 // English remains the default for development tools and existing direct imports.
